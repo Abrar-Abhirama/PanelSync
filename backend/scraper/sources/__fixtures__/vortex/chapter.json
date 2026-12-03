@@ -1,0 +1,97 @@
+{
+ "chapter": {
+  "id": 50556,
+  "slug": "chapter-97",
+  "number": 97,
+  "title": "",
+  "createdAt": "2026-12-03T14:45:11.278Z",
+  "updatedAt": "2026-12-03T14:45:11.278Z",
+  "chapterStatus": "PUBLIC",
+  "featuredImage": "",
+  "price": 0,
+  "becameFreeAt": null,
+  "unlockAt": null,
+  "isPermanentlyLocked": false,
+  "isLockedByCoins": false,
+  "isShortLinkLocked": false,
+  "shortLink": null,
+  "mangaPostId": 278,
+  "team": null,
+  "mangaPost": {
+   "id": 278,
+   "postTitle": "Return of the Sword God-Rank Civil Servant",
+   "slug": "return-of-the-sword-god-rank-civil-servant",
+   "featuredImage": "https://storage.vortexscans.org/upload/2024/12/10/013357de-cebb-446a-b6fa-711fe743bf10.webp",
+   "discordRoleID": "1301596998486593576",
+   "author": "",
+   "releaseDate": "",
+   "seriesType": "MANHWA",
+   "isNovel": false,
+   "showIntroOutroImage": false,
+   "introImage": "",
+   "outroImage": "",
+   "introImageUrl": null,
+   "outroImageUrl": null,
+   "hasNovelOrComic": false,
+   "novelTitle": "",
+   "novelUrl": "",
+   "saleActive": false,
+   "salePercentage": 0,
+   "saleEndDate": null,
+   "genres": [
+    {
+     "id": 1,
+     "name": "Action",
+     "color": ""
+    },
+    {
+     "id": 8,
+     "name": "Fantasy",
+     "color": ""
+    },
+    {
+     "id": 13,
+     "name": "Adventure",
+     "color": ""
+    }
+   ]
+  },
+  "isPurchased": false,
+  "isLocked": false,
+  "isAccessible": true,
+  "content": "",
+  "images": [
+   {
+    "id": 4110998,
+    "url": "https://storage.vortexscans.org/upload/series/return-of-the-sword-god-rank-civil-servant/ccc8f03b-7ca9-4ccd-a740-0d4d3c7f3b19/page-0001_01_1796309086842-153550.webp",
+    "width": 800,
+    "height": 5000,
+    "order": 0
+   },
+   {
+    "id": 4110999,
+    "url": "https://storage.vortexscans.org/upload/series/return-of-the-sword-god-rank-civil-servant/ccc8f03b-7ca9-4ccd-a740-0d4d3c7f3b19/page-0002_01_1796309086843-39459.webp",
+    "width": 800,
+    "height": 5000,
+    "order": 1
+   },
+   {
+    "id": 4111000,
+    "url": "https://storage.vortexscans.org/upload/series/return-of-the-sword-god-rank-civil-servant/ccc8f03b-7ca9-4ccd-a740-0d4d3c7f3b19/page-0003_01_1796309086843-298126.webp",
+    "width": 800,
+    "height": 5000,
+    "order": 2
+   }
+  ]
+ },
+ "nextChapter": {
+  "slug": "chapter-98",
+  "number": 98,
+  "title": ""
+ },
+ "previousChapter": {
+  "slug": "chapter-95",
+  "number": 95,
+  "title": ""
+ }
+}

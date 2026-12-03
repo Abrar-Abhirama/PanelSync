@@ -1,0 +1,22 @@
+import asura from './sources/asura.js';
+import vortex from './sources/vortex.js';
+import mangadex from './sources/mangadex.js';
+
+// Add a site: write scraper/sources/<key>.js, list it here, insert a Source row (admin or migration).
+export const adapters = { asura, vortex, mangadex };
+
+export function adapterFor(key) {
+    const a = adapters[key];
+    if (!a) throw new Error(`No adapter for source "${key}"`);
+    return a;
+}
+
+const hostMatches = (host, allowed) => host === allowed || host.endsWith(`.${allowed}`);
+
+/** The adapter whose image hosts include this URL's host, or null. Used by the image proxy. */
+export function adapterForImage(url) {
+    let u;
+    try { u = new URL(url); } catch { return null; }
+    if (u.protocol !== 'https:') return null;
+    return Object.values(adapters).find(a => a.imageHosts.some(h => hostMatches(u.hostname, h))) || null;
+}

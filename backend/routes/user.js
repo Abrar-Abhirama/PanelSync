@@ -1,159 +1,90 @@
 import express from 'express';
-import jwt from 'jsonwebtoken';
 import prisma from '../prismaClient.js';
+import { requireAuth } from '../lib/auth.js';
+import { HttpError, intParam, clampInt } from '../lib/http.js';
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-change-me';
+router.use(requireAuth);
 
-// Middleware to verify JWT
-const authenticateToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  
-  if (!token) return res.sendStatus(401);
-
-  jwt.verify(token, JWT_SECRET, (err, user) => {
-    if (err) return res.sendStatus(403);
-    req.user = user;
-    next();
-  });
-};
-
-// 1. Track Reading Progress
-router.post('/read/:comicId/:chapterId', authenticateToken, async (req, res) => {
-  try {
-    const comicId = parseInt(req.params.comicId);
-    const chapterId = parseInt(req.params.chapterId);
-    const userId = req.user.id;
-    const pageNumber = req.body.pageNumber || 1;
-
-    // Check if the chapter exists
-    const chapter = await prisma.chapter.findUnique({
-      where: { id: chapterId }
+/** Save where the user is: progress per comic + a "read" mark per chapter. */
+async function recordRead(userId, chapterId, pageNumber, readAt = new Date()) {
+    const ch = await prisma.chapter.findUnique({
+        where: { id: chapterId },
+        select: { id: true, number: true, sourceComic: { select: { comicId: true } } },
     });
-
-    if (!chapter) {
-      return res.status(404).json({ error: 'Chapter not found' });
+    if (!ch) return null;
+    const comicId = ch.sourceComic.comicId;
+    const current = await prisma.readingProgress.findUnique({ where: { userId_comicId: { userId, comicId } } });
+    if (!current || current.updatedAt <= readAt) {
+        const data = { chapterId, chapterNumber: ch.number, pageNumber, updatedAt: readAt };
+        await prisma.readingProgress.upsert({
+            where: { userId_comicId: { userId, comicId } },
+            update: data,
+            create: { userId, comicId, ...data },
+        });
     }
-
-    // Upsert ReadingProgress (so they only have ONE progress per comic)
-    const progress = await prisma.readingProgress.upsert({
-      where: {
-        userId_comicId: {
-          userId,
-          comicId
-        }
-      },
-      update: {
-        chapterId,
-        pageNumber,
-        updatedAt: new Date() // Force timestamp update
-      },
-      create: {
-        userId,
-        comicId,
-        chapterId,
-        pageNumber
-      }
+    await prisma.readingHistory.upsert({
+        where: { userId_chapterId: { userId, chapterId } },
+        update: { readAt },
+        create: { userId, chapterId, comicId, readAt },
     });
+    return { comicId };
+}
 
-    // Also add an entry to ReadingHistory for analytics (optional but good)
-    await prisma.readingHistory.create({
-      data: {
-        userId,
-        comicId,
-        chapterId
-      }
-    });
-
-    res.json({ success: true, progress });
-  } catch (error) {
-    console.error('Failed to track progress:', error);
-    res.status(500).json({ error: 'Failed to track reading progress' });
-  }
+router.post('/progress', async (req, res) => {
+    const chapterId = intParam(req.body?.chapterId, 'chapterId');
+    const pageNumber = clampInt(req.body?.pageNumber, 1, 1, 10_000);
+    const r = await recordRead(req.userId, chapterId, pageNumber);
+    if (!r) throw new HttpError(404, 'Chapter not found');
+    res.json({ ok: true });
 });
 
-// 2. Get User's Recent Reads
-router.get('/recent', authenticateToken, async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const limit = parseInt(req.query.limit) || 5;
+// Merge progress a guest made in localStorage into the account after login.
+router.post('/import', async (req, res) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 500) : [];
+    let imported = 0;
+    for (const it of items) {
+        const chapterId = Number(it?.chapterId);
+        const readAt = new Date(it?.readAt);
+        if (!Number.isInteger(chapterId) || chapterId < 1 || isNaN(readAt) || readAt > new Date()) continue;
+        if (await recordRead(req.userId, chapterId, clampInt(it.pageNumber, 1, 1, 10_000), readAt)) imported++;
+    }
+    res.json({ imported });
+});
 
-    const recentReads = await prisma.readingProgress.findMany({
-      where: { userId },
-      orderBy: { updatedAt: 'desc' },
-      take: limit,
-      include: {
-        comic: {
-          select: {
-            id: true,
-            title: true,
-            coverUrl: true,
-            rating: true
-          }
+router.get('/recent', async (req, res) => {
+    const rows = await prisma.readingProgress.findMany({
+        where: { userId: req.userId },
+        orderBy: { updatedAt: 'desc' },
+        take: clampInt(req.query.limit, 20, 1, 100),
+        select: {
+            chapterId: true, chapterNumber: true, pageNumber: true, updatedAt: true,
+            comic: { select: { id: true, title: true, coverUrl: true, latestChapter: true } },
+            chapter: { select: { title: true } },
         },
-        chapter: {
-          select: {
-            id: true,
-            chapterNumber: true,
-            title: true
-          }
-        }
-      }
     });
-
-    res.json(recentReads);
-  } catch (error) {
-    console.error('Failed to fetch recent reads:', error);
-    res.status(500).json({ error: 'Failed to fetch recent reads' });
-  }
+    res.json(rows.map(({ chapter, ...r }) => ({ ...r, chapterTitle: chapter.title })));
 });
 
-// 3. Get progress for a specific comic
-router.get('/progress/:comicId', authenticateToken, async (req, res) => {
-  try {
-    const comicId = parseInt(req.params.comicId);
-    const userId = req.user.id;
-
-    const progress = await prisma.readingProgress.findUnique({
-      where: {
-        userId_comicId: {
-          userId,
-          comicId
-        }
-      },
-      include: {
-        chapter: {
-          select: {
-            id: true,
-            chapterNumber: true,
-            title: true
-          }
-        }
-      }
-    });
-
-    res.json(progress);
-  } catch (error) {
-    console.error('Failed to fetch progress:', error);
-    res.status(500).json({ error: 'Failed to fetch progress' });
-  }
+// Progress + which chapter numbers were read (numbers, so marks carry across sources).
+router.get('/comics/:comicId', async (req, res) => {
+    const comicId = intParam(req.params.comicId, 'comicId');
+    const [progress, read] = await Promise.all([
+        prisma.readingProgress.findUnique({
+            where: { userId_comicId: { userId: req.userId, comicId } },
+            select: { chapterId: true, chapterNumber: true, pageNumber: true, updatedAt: true },
+        }),
+        prisma.readingHistory.findMany({ where: { userId: req.userId, comicId }, select: { chapter: { select: { number: true } } } }),
+    ]);
+    res.json({ progress, readNumbers: [...new Set(read.map(r => r.chapter.number))] });
 });
 
-// 4. Clear all history
-router.delete('/recent', authenticateToken, async (req, res) => {
-  try {
-    const userId = req.user.id;
-    // Delete all reading progress
-    await prisma.readingProgress.deleteMany({ where: { userId } });
-    // Delete all reading history records
-    await prisma.readingHistory.deleteMany({ where: { userId } });
-    
-    res.json({ success: true, message: 'History cleared' });
-  } catch (error) {
-    console.error('Failed to clear history:', error);
-    res.status(500).json({ error: 'Failed to clear history' });
-  }
+router.delete('/history', async (req, res) => {
+    await prisma.$transaction([
+        prisma.readingProgress.deleteMany({ where: { userId: req.userId } }),
+        prisma.readingHistory.deleteMany({ where: { userId: req.userId } }),
+    ]);
+    res.json({ ok: true });
 });
 
 export default router;

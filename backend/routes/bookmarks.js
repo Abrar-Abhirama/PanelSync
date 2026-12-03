@@ -1,117 +1,46 @@
 import express from 'express';
-import jwt from 'jsonwebtoken';
 import prisma from '../prismaClient.js';
+import { requireAuth } from '../lib/auth.js';
+import { HttpError, intParam } from '../lib/http.js';
+import { comicCard, flattenSources } from './comics.js';
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-change-me';
+router.use(requireAuth);
 
-// Middleware to verify JWT
-const requireAuth = (req, res, next) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({ error: 'Unauthorized' });
-    }
-
-    const token = authHeader.split(' ')[1];
+router.post('/toggle', async (req, res) => {
+    const comicId = intParam(req.body?.comicId, 'comicId');
+    const key = { userId: req.userId, comicId };
+    const { count } = await prisma.bookmark.deleteMany({ where: key });
+    if (count) return res.json({ bookmarked: false });
     try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        req.userId = decoded.id;
-        next();
-    } catch (error) {
-        return res.status(401).json({ error: 'Invalid or expired token' });
+        await prisma.bookmark.create({ data: key });
+    } catch (e) {
+        if (e.code === 'P2003') throw new HttpError(404, 'Comic not found');
+        if (e.code !== 'P2002') throw e; // double click: already bookmarked
     }
-};
-
-// Toggle Bookmark
-router.post('/toggle', requireAuth, async (req, res) => {
-    try {
-        const { comicId } = req.body;
-        if (!comicId) {
-            return res.status(400).json({ error: 'Comic ID is required' });
-        }
-
-        const existing = await prisma.bookmark.findUnique({
-            where: {
-                userId_comicId: {
-                    userId: req.userId,
-                    comicId: parseInt(comicId)
-                }
-            }
-        });
-
-        if (existing) {
-            // Remove bookmark
-            await prisma.bookmark.delete({
-                where: {
-                    userId_comicId: {
-                        userId: req.userId,
-                        comicId: parseInt(comicId)
-                    }
-                }
-            });
-            return res.json({ bookmarked: false });
-        } else {
-            // Add bookmark
-            await prisma.bookmark.create({
-                data: {
-                    userId: req.userId,
-                    comicId: parseInt(comicId)
-                }
-            });
-            return res.json({ bookmarked: true });
-        }
-    } catch (error) {
-        console.error('Bookmark error:', error);
-        res.status(500).json({ error: 'Failed to toggle bookmark' });
-    }
+    res.json({ bookmarked: true });
 });
 
-// Get User's Bookmarks
-router.get('/', requireAuth, async (req, res) => {
-    try {
-        const bookmarks = await prisma.bookmark.findMany({
-            where: { userId: req.userId },
-            include: {
-                comic: {
-                    select: {
-                        id: true,
-                        title: true,
-                        coverUrl: true,
-                        rating: true,
-                        _count: {
-                            select: { chapters: true }
-                        }
-                    }
-                }
-            },
-            orderBy: { createdAt: 'desc' }
-        });
-        
-        res.json(bookmarks.map(b => b.comic));
-    } catch (error) {
-        console.error('Fetch bookmarks error:', error);
-        res.status(500).json({ error: 'Failed to fetch bookmarks' });
-    }
+// Bookmarks with the user's progress, so the UI can show "new chapters".
+router.get('/', async (req, res) => {
+    const rows = await prisma.bookmark.findMany({
+        where: { userId: req.userId },
+        orderBy: { createdAt: 'desc' },
+        select: { comic: { select: { ...comicCard, readingProgress: { where: { userId: req.userId }, select: { chapterNumber: true, chapterId: true } } } } },
+    });
+    res.json(rows.map(({ comic: { readingProgress, ...c } }) => {
+        const p = readingProgress[0];
+        return {
+            ...flattenSources(c),
+            progress: p || null,
+            hasNew: !!p && c.latestChapter != null && c.latestChapter > p.chapterNumber,
+        };
+    }));
 });
 
-// Check if a specific comic is bookmarked
-router.get('/check/:comicId', requireAuth, async (req, res) => {
-    try {
-        const { comicId } = req.params;
-        const bookmark = await prisma.bookmark.findUnique({
-            where: {
-                userId_comicId: {
-                    userId: req.userId,
-                    comicId: parseInt(comicId)
-                }
-            }
-        });
-        
-        res.json({ bookmarked: !!bookmark });
-    } catch (error) {
-        console.error('Check bookmark error:', error);
-        res.status(500).json({ error: 'Failed to check bookmark status' });
-    }
+router.get('/ids', async (req, res) => {
+    const rows = await prisma.bookmark.findMany({ where: { userId: req.userId }, select: { comicId: true } });
+    res.json(rows.map(r => r.comicId));
 });
 
 export default router;

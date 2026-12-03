@@ -1,62 +1,42 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
-import { fork } from 'child_process';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import comicsRouter from './routes/comics.js';
+import chaptersRouter from './routes/chapters.js';
+import sourcesRouter from './routes/sources.js';
 import authRouter from './routes/auth.js';
 import bookmarksRouter from './routes/bookmarks.js';
 import userRouter from './routes/user.js';
-import proxyRoutes from './routes/proxy.js'; // Import proxy
+import proxyRouter from './routes/proxy.js';
 import adminRouter from './routes/admin.js';
 
-dotenv.config();
-
 const app = express();
-const PORT = process.env.PORT || 5000;
+app.set('trust proxy', 1); // behind nginx / Next rewrites: req.ip is the real client
+// Same-origin through the /api proxy needs no CORS; set CORS_ORIGIN only if the frontend lives elsewhere.
+if (process.env.CORS_ORIGIN) app.use(cors({ origin: process.env.CORS_ORIGIN.split(',') }));
+app.use(express.json({ limit: '200kb' }));
 
-// Middleware
-app.use(cors());
-app.use(express.json());
-
-// Routes
 app.use('/api/comics', comicsRouter);
+app.use('/api/chapters', chaptersRouter);
+app.use('/api/sources', sourcesRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/bookmarks', bookmarksRouter);
 app.use('/api/user', userRouter);
-app.use('/api/proxy', proxyRoutes); // Mount proxy
+app.use('/api/proxy', proxyRouter);
 app.use('/api/admin', adminRouter);
+app.get('/api/health', (_req, res) => res.json({ status: 'OK' }));
 
-// Basic health check route
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'OK', message: 'Backend is running' });
+app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+// Express 5 forwards rejected promises here.
+app.use((err, req, res, _next) => {
+    if (err.status && err.status < 500) return res.status(err.status).json({ error: err.message });
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
+    console.error(`[api] ${req.method} ${req.originalUrl}`, err);
+    res.status(500).json({ error: 'Something went wrong' });
 });
 
-// Root route so you don't get "Cannot GET /"
-app.get('/', (req, res) => {
-  res.send('Welcome to the Comic Platform API! Go to /api/comics to see the data.');
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, err => {
+    if (err) throw err; // Express 5 passes EADDRINUSE here instead of throwing
+    console.log(`API on http://localhost:${PORT}`);
 });
-
-// Start Server
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
-});
-
-// Auto Sync Scheduler (Run every 6 hours)
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const SYNC_INTERVAL = 6 * 60 * 60 * 1000;
-
-// setInterval(() => {
-//     console.log('[Scheduler] Starting auto-sync...');
-//     const workerPath = path.join(__dirname, 'scraper', 'workerScrapeAll.js');
-//     fork(workerPath);
-// }, SYNC_INTERVAL);
-
-// Optional: Run it once on startup after 10 seconds
-// setTimeout(() => {
-//     console.log('[Scheduler] Running initial startup sync...');
-//     const workerPath = path.join(__dirname, 'scraper', 'workerScrapeAll.js');
-//     fork(workerPath);
-// }, 10000);

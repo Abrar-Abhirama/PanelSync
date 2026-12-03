@@ -1,276 +1,104 @@
 import express from 'express';
 import prisma from '../prismaClient.js';
-import AsuraAdapter from '../scraper/AsuraAdapter.js';
-import MangaDexAdapter from '../scraper/MangaDexAdapter.js';
+import { HttpError, intParam, clampInt, rateLimit } from '../lib/http.js';
+import { normalizeTitle } from '../scraper/match.js';
+import { syncComicIfStale } from '../scraper/sync.js';
 
 const router = express.Router();
 
-// 1. Get all comics (List view with Pagination & Search)
+const SORTS = {
+    latest: [{ lastChapterAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+    new: [{ createdAt: 'desc' }],
+    rating: [{ rating: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+    title: [{ title: 'asc' }],
+    popular: [{ bookmarks: { _count: 'desc' } }, { id: 'desc' }],
+};
+const list = v => (typeof v === 'string' ? v.split(',').map(s => s.trim()).filter(Boolean) : []);
+
+export const comicCard = {
+    id: true, title: true, coverUrl: true, rating: true, status: true, type: true,
+    latestChapter: true, lastChapterAt: true,
+    sources: { select: { source: { select: { key: true, name: true } } } },
+};
+export const flattenSources = c => ({ ...c, sources: c.sources.map(s => s.source) });
+
+// Library: filter + sort across all sources.
 router.get('/', async (req, res) => {
-  try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const search = req.query.q || '';
-    const genre = req.query.genre || '';
-    const source = req.query.source || '';
-    
-    const skip = (page - 1) * limit;
-    
-    const whereClause = {};
-    if (search) {
-      whereClause.title = { contains: search, mode: 'insensitive' };
-    }
-    if (genre) {
-      const genresList = genre.split(',').map(g => g.trim()).filter(Boolean);
-      if (genresList.length > 0) {
-        whereClause.genres = { hasEvery: genresList };
-      }
-    }
-    if (source) {
-      // e.g. "Asura Scans", "MangaDex"
-      whereClause.sourceName = source;
-    }
+    const page = clampInt(req.query.page, 1, 1, 10_000);
+    const limit = clampInt(req.query.limit, 24, 1, 50);
+    const sort = SORTS[req.query.sort] || SORTS.latest;
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
 
-    const [comics, totalCount] = await Promise.all([
-      prisma.comic.findMany({
-        where: whereClause,
-        orderBy: { id: 'asc' },
-        skip,
-        take: limit,
-        include: {
-          _count: {
-            select: { chapters: true }
-          }
-        }
-      }),
-      prisma.comic.count({ where: whereClause })
+    const where = { latestChapter: { not: null } }; // hide entries the worker has not filled yet
+    if (q) where.OR = [{ title: { contains: q, mode: 'insensitive' } }, { matchKeys: { has: normalizeTitle(q) } }];
+    const genres = list(req.query.genre);
+    if (genres.length) where.genres = { hasEvery: genres };
+    const sources = list(req.query.source);
+    if (sources.length) where.sources = { some: { source: { key: { in: sources } } } };
+    if (typeof req.query.status === 'string' && req.query.status) where.status = { equals: req.query.status, mode: 'insensitive' };
+    if (typeof req.query.type === 'string' && req.query.type) where.type = { equals: req.query.type, mode: 'insensitive' };
+
+    const [rows, total] = await Promise.all([
+        prisma.comic.findMany({ where, orderBy: sort, skip: (page - 1) * limit, take: limit, select: comicCard }),
+        prisma.comic.count({ where }),
     ]);
-
-    res.json({
-      data: comics,
-      meta: {
-        total: totalCount,
-        page,
-        limit,
-        totalPages: Math.ceil(totalCount / limit)
-      }
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to fetch comics' });
-  }
+    res.json({ data: rows.map(flattenSources), meta: { total, page, limit, totalPages: Math.ceil(total / limit) } });
 });
 
-// 1.5 Get all unique genres dynamically
-router.get('/genres/list', async (req, res) => {
-  try {
-    // We use a raw SQL query to unnest the string arrays and get distinct values
-    const result = await prisma.$queryRaw`SELECT DISTINCT unnest(genres) as genre FROM "Comic" ORDER BY genre ASC;`;
-    const genres = result.map(r => r.genre).filter(Boolean);
-    res.json(genres);
-  } catch (error) {
-    console.error('[Genres] Error fetching dynamic genres:', error);
-    res.status(500).json({ error: 'Failed to fetch genres' });
-  }
+router.get('/genres', async (_req, res) => {
+    const rows = await prisma.$queryRaw`SELECT DISTINCT unnest(genres) AS genre FROM "Comic" ORDER BY genre`;
+    res.json(rows.map(r => r.genre).filter(Boolean));
 });
 
-// 2. Get a single comic with its chapters
 router.get('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
+    const id = intParam(req.params.id);
     const comic = await prisma.comic.findUnique({
-      where: { id: parseInt(id) },
-      include: { 
-        chapters: {
-          orderBy: { chapterNumber: 'desc' }
-        } 
-      }
+        where: { id },
+        include: {
+            sources: {
+                where: { source: { enabled: true } },
+                include: { source: true, _count: { select: { chapters: true } } },
+            },
+        },
     });
-
-    if (!comic) {
-      return res.status(404).json({ error: 'Comic not found' });
-    }
-    res.json(comic);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to fetch comic details' });
-  }
-});
-
-// 3. Get a specific chapter with its image pages
-router.get('/chapters/:chapterId', async (req, res) => {
-  try {
-    const { chapterId } = req.params;
-    let chapter = await prisma.chapter.findUnique({
-      where: { id: parseInt(chapterId) },
-      include: {
-        comic: true,
-        pages: {
-          orderBy: { pageNumber: 'asc' } // Ensure pages are in correct reading order!
-        }
-      }
-    });
-
-    if (!chapter) {
-      return res.status(404).json({ error: 'Chapter not found' });
-    }
-
-    // ON-DEMAND SCRAPING: If pages are missing, fetch them instantly!
-    if (chapter.pages.length === 0 && chapter.sourceUrl) {
-      console.log(`[On-Demand] Scraping pages for chapter ${chapter.id} instantly...`);
-      
-      let adapter;
-      if (chapter.comic.sourceName === 'Asura Scans') {
-          adapter = new AsuraAdapter();
-      } else if (chapter.comic.sourceName === 'MangaDex') {
-          adapter = new MangaDexAdapter();
-      }
-
-      if (adapter) {
-        try {
-          let imageUrls = [];
-          if (chapter.comic.sourceName === 'Asura Scans') {
-              imageUrls = await adapter.getPages(chapter.sourceUrl);
-          } else if (chapter.comic.sourceName === 'MangaDex') {
-              imageUrls = await adapter.getPages(chapter.sourceId);
-          }
-          
-        if (imageUrls && imageUrls.length > 0) {
-          for (let i = 0; i < imageUrls.length; i++) {
-              await prisma.page.create({
-                  data: {
-                      chapterId: chapter.id,
-                      pageNumber: i + 1,
-                      imageUrl: imageUrls[i]
-                  }
-              });
-          }
-          console.log(`[On-Demand] Instantly saved ${imageUrls.length} pages!`);
-          
-          // Re-fetch the chapter so we can return the fresh pages to the user
-          chapter = await prisma.chapter.findUnique({
-            where: { id: parseInt(chapterId) },
-            include: {
-              pages: {
-                orderBy: { pageNumber: 'asc' }
-              }
-            }
-          });
-        }
-          } catch (err) {
-            console.error(`[On-Demand] Failed to scrape pages:`, err.message);
-          } finally {
-            if (adapter.close) await adapter.close(); // Make sure to close the hidden browser if any
-          }
-      }
-    }
-
-    // Find Previous and Next chapters for navigation
-    const allChapters = await prisma.chapter.findMany({
-      where: { comicId: chapter.comicId },
-      orderBy: { chapterNumber: 'asc' },
-      select: { id: true }
-    });
-    
-    const currentIndex = allChapters.findIndex(c => c.id === chapter.id);
-    const prevChapterId = currentIndex > 0 ? allChapters[currentIndex - 1].id : null;
-    const nextChapterId = currentIndex < allChapters.length - 1 ? allChapters[currentIndex + 1].id : null;
-
+    if (!comic) throw new HttpError(404, 'Comic not found');
+    const { matchKeys, sources, ...rest } = comic;
     res.json({
-      ...chapter,
-      prevChapterId,
-      nextChapterId
+        ...rest,
+        sources: sources
+            .sort((a, b) => b.source.priority - a.source.priority || (b.latestChapter ?? 0) - (a.latestChapter ?? 0))
+            .map(sc => ({
+                key: sc.source.key,
+                name: sc.source.name,
+                health: sc.source.health,
+                url: sc.url,
+                latestChapter: sc.latestChapter,
+                chapterCount: sc._count.chapters,
+                lastSyncedAt: sc.lastSyncedAt,
+            })),
     });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: 'Failed to fetch chapter pages' });
-  }
 });
 
-// 4. Ghost Sync: On-Demand check for new chapters
-router.post('/:id/sync', async (req, res) => {
-  const { id } = req.params;
-  
-  try {
-    const comic = await prisma.comic.findUnique({
-      where: { id: parseInt(id) },
-      include: { chapters: true }
+router.get('/:id/chapters', async (req, res) => {
+    const id = intParam(req.params.id);
+    const sc = await prisma.sourceComic.findFirst({
+        where: { comicId: id, source: { key: String(req.query.source || ''), enabled: true } },
+        select: { id: true },
     });
+    if (!sc) throw new HttpError(404, 'This comic is not available on that source');
+    const chapters = await prisma.chapter.findMany({
+        where: { sourceComicId: sc.id },
+        orderBy: { number: 'desc' },
+        select: { id: true, number: true, title: true, releasedAt: true, createdAt: true },
+    });
+    res.json(chapters);
+});
 
-    if (!comic || !comic.sourceId) {
-      return res.status(404).json({ error: 'Comic not found or not linked to a source' });
-    }
-
-    console.log(`[Ghost Sync] Checking for new chapters for ${comic.title}...`);
-    
-    let adapter;
-    if (comic.sourceName === 'Asura Scans') {
-        adapter = new AsuraAdapter();
-    } 
-
-    if (!adapter) {
-        return res.status(400).json({ error: 'Unsupported source for ghost sync (MangaDex disabled)' });
-    }
-
-    try {
-      let fetchedChapters = [];
-      if (comic.sourceName === 'Asura Scans') {
-          const url = `https://asurascans.com/comics/${comic.sourceId.replace('asura-', '')}`;
-          const details = await adapter.getDetails(url);
-          fetchedChapters = details.chapters || [];
-      } else if (comic.sourceName === 'MangaDex') {
-          fetchedChapters = await adapter.getChapters(comic.sourceId);
-      }
-      
-      if (fetchedChapters && fetchedChapters.length > 0) {
-        let newChaptersAdded = 0;
-        const chaptersData = [...fetchedChapters].reverse().map(ch => ({
-          comicId: comic.id,
-          title: ch.title,
-          chapterNumber: ch.chapterNumber,
-          sourceId: ch.sourceId,
-          sourceUrl: ch.sourceUrl || ch.url,
-          releaseDate: ch.releaseDate || null,
-          translator: ch.translator || null
-        }));
-
-        let hasNew = false;
-        try {
-          const result = await prisma.chapter.createMany({
-            data: chaptersData,
-            skipDuplicates: true
-          });
-          if (result.count > 0) {
-            hasNew = true;
-            console.log(`[GhostSync] Added ${result.count} new chapters for comic ${comic.id}`);
-          }
-        } catch (err) {
-          console.error('[GhostSync] DB Error:', err);
-        }
-        
-        // Return updated chapter list if new chapters were found
-        if (hasNew) {
-           const updatedComic = await prisma.comic.findUnique({
-             where: { id: parseInt(id) },
-             include: { 
-               chapters: {
-                 orderBy: { chapterNumber: 'desc' }
-               } 
-             }
-           });
-           return res.json({ updated: true, chapters: updatedComic.chapters });
-        } else {
-           return res.json({ updated: false });
-        }
-      }
-      return res.json({ updated: false });
-    } finally {
-      if (adapter.close) await adapter.close();
-    }
-  } catch (error) {
-    console.error(`[Ghost Sync] Error syncing comic ${id}:`, error);
-    res.status(500).json({ error: 'Ghost sync failed' });
-  }
+// Ghost sync: refresh sources older than 30 min. Cheap when fresh, so the detail page can call it every visit.
+router.post('/:id/sync', rateLimit({ windowMs: 60_000, max: 20 }), async (req, res) => {
+    const id = intParam(req.params.id);
+    if (!(await prisma.comic.findUnique({ where: { id }, select: { id: true } }))) throw new HttpError(404, 'Comic not found');
+    res.json(await syncComicIfStale(id));
 });
 
 export default router;

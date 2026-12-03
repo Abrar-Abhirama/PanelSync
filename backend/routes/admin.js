@@ -1,216 +1,177 @@
 import express from 'express';
-import jwt from 'jsonwebtoken';
-import { spawn, execSync } from 'child_process';
-import path from 'path';
-import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import prisma from '../prismaClient.js';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import { requireAdmin } from '../lib/auth.js';
+import { HttpError, intParam, clampInt } from '../lib/http.js';
+import { checkUsername, checkPassword } from './auth.js';
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-change-me';
+router.use(requireAdmin);
 
-// Middleware to verify admin role
-const verifyAdmin = async (req, res, next) => {
-    try {
-        const authHeader = req.headers.authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'Unauthorized' });
-        }
-
-        const token = authHeader.split(' ')[1];
-        const decoded = jwt.verify(token, JWT_SECRET);
-
-        const user = await prisma.user.findUnique({ where: { id: decoded.id } });
-        
-        if (!user || user.role !== 'ADMIN') {
-            return res.status(403).json({ error: 'Forbidden: Admin access required' });
-        }
-        
-        next();
-    } catch (error) {
-        return res.status(401).json({ error: 'Invalid or expired token' });
-    }
-};
-
-// Apply middleware to all admin routes
-router.use(verifyAdmin);
-
-// Get Dashboard Stats
-router.get('/stats', async (req, res) => {
-    try {
-        const totalUsers = await prisma.user.count();
-        const totalComics = await prisma.comic.count();
-        const totalChapters = await prisma.chapter.count();
-        const totalPages = await prisma.page.count();
-
-        res.json({
-            users: totalUsers,
-            comics: totalComics,
-            chapters: totalChapters,
-            pages: totalPages
-        });
-    } catch (error) {
-        console.error('Error fetching admin stats:', error);
-        res.status(500).json({ error: 'Failed to fetch stats' });
-    }
+router.get('/stats', async (_req, res) => {
+    const [users, comics, chapters, pages, openReports] = await Promise.all([
+        prisma.user.count(), prisma.comic.count(), prisma.chapter.count(), prisma.page.count(),
+        prisma.report.count({ where: { resolvedAt: null } }),
+    ]);
+    res.json({ users, comics, chapters, pages, openReports });
 });
 
-// Trigger Scraper
-router.post('/scrape', (req, res) => {
-    try {
-        const { source } = req.body;
-        // We use spawn to run the scraper in the background without blocking the API response
-        const scriptPath = path.join(__dirname, '../scraper/workerScrapeAll.js');
-        const logPath = path.join(__dirname, '../scraper.log');
-        
-        const args = [scriptPath];
-        if (source) {
-            args.push(source);
-        }
-        
-        // Prevent multiple instances of the scraper from running simultaneously
-        try {
-            if (process.platform === 'win32') {
-                const tasklist = execSync('wmic process where "commandline like \'%workerScrapeAll.js%\'" get commandline').toString();
-                if (tasklist.split('\n').filter(line => line.includes('workerScrapeAll.js')).length > 1) { // >1 because wmic itself might show up, or the check itself
-                   return res.status(429).json({ error: 'Scraper is already running!' });
-                }
-            } else {
-                execSync('pgrep -f "[w]orkerScrapeAll.js"');
-                return res.status(429).json({ error: 'Scraper is already running!' });
-            }
-        } catch (e) {
-            // pgrep throws an error (exit code 1) if no process is found, which means we are good to go!
-            // For Windows, it might throw if wmic fails, but we'll proceed anyway.
-        }
+// ---- Sources & scraper ----
 
-        // Open file in write mode to overwrite old logs only AFTER passing the check
-        fs.writeFileSync(logPath, '');
-        const logStream = fs.openSync(logPath, 'a');
-        
-        const child = spawn('node', args, {
-            detached: true,
-            stdio: ['ignore', logStream, logStream] // Pipe stdout and stderr to the log file
-        });
-
-        // Detach the child process so it runs independently
-        child.unref();
-
-        res.json({ message: `Scraping started in the background${source ? ' for ' + source : ''}!` });
-    } catch (error) {
-        console.error('Error starting scraper:', error);
-        res.status(500).json({ error: 'Failed to start scraper' });
-    }
+router.get('/sources', async (_req, res) => {
+    const sources = await prisma.source.findMany({
+        orderBy: { priority: 'desc' },
+        include: {
+            runs: { orderBy: { startedAt: 'desc' }, take: 8 },
+            _count: { select: { sourceComics: true } },
+        },
+    });
+    const pending = await prisma.sourceComic.groupBy({ by: ['sourceId'], where: { needsSync: true }, _count: true });
+    const pendingBy = Object.fromEntries(pending.map(p => [p.sourceId, p._count]));
+    res.json(sources.map(({ _count, ...s }) => ({ ...s, comics: _count.sourceComics, pending: pendingBy[s.id] || 0 })));
 });
 
-// Stop Scraper
-router.post('/scrape/stop', (req, res) => {
-    try {
-        if (process.platform === 'win32') {
-             execSync('wmic process where "commandline like \'%workerScrapeAll.js%\'" call terminate');
-        } else {
-             execSync('pkill -f workerScrapeAll.js');
-        }
-        res.json({ message: 'Scraping stopped successfully!' });
-    } catch (error) {
-        // If pkill fails, it usually means no process was found
-        res.json({ message: 'No active scraping process found.' });
-    }
+router.patch('/sources/:key', async (req, res) => {
+    const data = {};
+    if (typeof req.body?.enabled === 'boolean') data.enabled = req.body.enabled;
+    if (Number.isInteger(req.body?.priority)) data.priority = req.body.priority;
+    if (req.body?.unblock === true) Object.assign(data, { blockedUntil: null, health: 'UNKNOWN' });
+    const source = await prisma.source.update({ where: { key: req.params.key }, data }).catch(() => null);
+    if (!source) throw new HttpError(404, 'Source not found');
+    res.json(source);
 });
 
-// Get Live Logs
-router.get('/logs', (req, res) => {
-    try {
-        const logPath = path.join(__dirname, '../scraper.log');
-        if (fs.existsSync(logPath)) {
-            const content = fs.readFileSync(logPath, 'utf8');
-            // Slice the last 10000 characters to keep the payload lightweight
-            res.json({ logs: content.slice(-10000) });
-        } else {
-            res.json({ logs: 'Waiting for scraper to start... No logs yet.' });
-        }
-    } catch (error) {
-        console.error('Error reading logs:', error);
-        res.status(500).json({ error: 'Failed to read logs' });
-    }
+// The worker picks this up within a minute.
+router.post('/sources/:key/sync', async (req, res) => {
+    const source = await prisma.source.update({ where: { key: req.params.key }, data: { syncRequestedAt: new Date() } }).catch(() => null);
+    if (!source) throw new HttpError(404, 'Source not found');
+    res.json({ message: `Sync of ${source.name} queued; the worker starts it within a minute.` });
 });
 
-// --- USER MANAGEMENT CRUD ---
+// ---- Comic merge / split (fix wrong cross-source matching) ----
 
-// Get all users
-router.get('/users', async (req, res) => {
-    try {
-        const users = await prisma.user.findMany({
-            select: { id: true, username: true, role: true, createdAt: true },
-            orderBy: { id: 'asc' }
-        });
-        res.json(users);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to fetch users' });
-    }
+router.get('/comics', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    const rows = await prisma.comic.findMany({
+        where: q ? { title: { contains: q, mode: 'insensitive' } } : {},
+        orderBy: { id: 'desc' },
+        take: clampInt(req.query.limit, 20, 1, 50),
+        select: { id: true, title: true, coverUrl: true, sources: { select: { id: true, title: true, source: { select: { key: true, name: true } } } } },
+    });
+    res.json(rows);
 });
 
-// Create a new user
+router.post('/comics/:id/merge', async (req, res) => {
+    const from = intParam(req.params.id);
+    const into = intParam(req.body?.intoId, 'intoId');
+    if (from === into) throw new HttpError(400, 'Cannot merge a comic into itself');
+    const [a, b] = await Promise.all([from, into].map(id => prisma.comic.findUnique({ where: { id }, include: { sources: true } })));
+    if (!a || !b) throw new HttpError(404, 'Comic not found');
+    const clash = a.sources.find(s => b.sources.some(t => t.sourceId === s.sourceId));
+    if (clash) throw new HttpError(409, 'Both comics already have an entry from the same source; split one first');
+
+    await prisma.$transaction([
+        prisma.sourceComic.updateMany({ where: { comicId: from }, data: { comicId: into } }),
+        prisma.$executeRaw`INSERT INTO "Bookmark" ("userId", "comicId", "createdAt") SELECT "userId", ${into}, "createdAt" FROM "Bookmark" WHERE "comicId" = ${from} ON CONFLICT DO NOTHING`,
+        prisma.$executeRaw`INSERT INTO "ReadingProgress" ("userId", "comicId", "chapterId", "chapterNumber", "pageNumber", "updatedAt") SELECT "userId", ${into}, "chapterId", "chapterNumber", "pageNumber", "updatedAt" FROM "ReadingProgress" WHERE "comicId" = ${from} ON CONFLICT DO NOTHING`,
+        prisma.readingHistory.updateMany({ where: { comicId: from }, data: { comicId: into } }),
+        prisma.comic.update({
+            where: { id: into },
+            data: {
+                matchKeys: [...new Set([...b.matchKeys, ...a.matchKeys])],
+                altTitles: [...new Set([...b.altTitles, a.title, ...a.altTitles])].filter(t => t !== b.title),
+                genres: [...new Set([...b.genres, ...a.genres])],
+                latestChapter: Math.max(a.latestChapter ?? 0, b.latestChapter ?? 0) || null,
+                lastChapterAt: [a.lastChapterAt, b.lastChapterAt].filter(Boolean).sort((x, y) => y - x)[0] || null,
+                description: b.description || a.description,
+                coverUrl: b.coverUrl || a.coverUrl,
+            },
+        }),
+        prisma.comic.delete({ where: { id: from } }),
+    ]);
+    res.json({ ok: true, comicId: into });
+});
+
+router.post('/source-comics/:id/split', async (req, res) => {
+    const id = intParam(req.params.id);
+    const sc = await prisma.sourceComic.findUnique({ where: { id }, include: { comic: { include: { sources: true } } } });
+    if (!sc) throw new HttpError(404, 'Source entry not found');
+    if (sc.comic.sources.length < 2) throw new HttpError(400, 'Nothing to split: this is the only source');
+    const comic = await prisma.$transaction(async tx => {
+        const c = await tx.comic.create({ data: { title: sc.title, coverUrl: sc.comic.coverUrl, matchKeys: [] } });
+        await tx.sourceComic.update({ where: { id }, data: { comicId: c.id, needsSync: true } });
+        return c;
+    });
+    res.json({ ok: true, comicId: comic.id });
+});
+
+// ---- Reports ----
+
+router.get('/reports', async (_req, res) => {
+    res.json(await prisma.report.findMany({
+        where: { resolvedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: {
+            user: { select: { username: true } },
+            chapter: { select: { id: true, number: true, url: true, sourceComic: { select: { comicId: true, title: true, source: { select: { name: true } } } } } },
+        },
+    }));
+});
+
+router.post('/reports/:id/resolve', async (req, res) => {
+    await prisma.report.update({ where: { id: intParam(req.params.id) }, data: { resolvedAt: new Date() } });
+    res.json({ ok: true });
+});
+
+// ---- Users ----
+
+const ROLES = ['USER', 'ADMIN'];
+const userSelect = { id: true, username: true, role: true, createdAt: true };
+
+router.get('/users', async (_req, res) => {
+    res.json(await prisma.user.findMany({ select: userSelect, orderBy: { id: 'asc' } }));
+});
+
 router.post('/users', async (req, res) => {
+    const { username, password, role = 'USER' } = req.body || {};
+    checkUsername(username);
+    checkPassword(password);
+    if (!ROLES.includes(role)) throw new HttpError(400, 'Invalid role');
     try {
-        const { username, password, role } = req.body;
-        if (!username || !password) {
-            return res.status(400).json({ error: 'Username and password are required' });
-        }
-
-        const existingUser = await prisma.user.findUnique({ where: { username } });
-        if (existingUser) {
-            return res.status(400).json({ error: 'Username already exists' });
-        }
-
-        const hashedPassword = await bcrypt.hash(password, 10);
-        const newUser = await prisma.user.create({
-            data: { username, password: hashedPassword, role: role || 'USER' },
-            select: { id: true, username: true, role: true, createdAt: true }
-        });
-
-        res.json(newUser);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to create user' });
+        res.json(await prisma.user.create({ data: { username, password: await bcrypt.hash(password, 10), role }, select: userSelect }));
+    } catch (e) {
+        if (e.code === 'P2002') throw new HttpError(400, 'Username already taken');
+        throw e;
     }
 });
 
-// Update a user
 router.put('/users/:id', async (req, res) => {
+    const id = intParam(req.params.id);
+    const { username, password, role } = req.body || {};
+    const data = {};
+    if (username) { checkUsername(username); data.username = username; }
+    if (password) { checkPassword(password); data.password = await bcrypt.hash(password, 10); }
+    if (role) {
+        if (!ROLES.includes(role)) throw new HttpError(400, 'Invalid role');
+        if (id === req.userId && role !== 'ADMIN') throw new HttpError(400, 'You cannot remove your own admin role');
+        data.role = role;
+    }
     try {
-        const userId = parseInt(req.params.id);
-        const { username, password, role } = req.body;
-
-        const dataToUpdate = {};
-        if (username) dataToUpdate.username = username;
-        if (role) dataToUpdate.role = role;
-        if (password) dataToUpdate.password = await bcrypt.hash(password, 10);
-
-        const updatedUser = await prisma.user.update({
-            where: { id: userId },
-            data: dataToUpdate,
-            select: { id: true, username: true, role: true, createdAt: true }
-        });
-
-        res.json(updatedUser);
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to update user' });
+        res.json(await prisma.user.update({ where: { id }, data, select: userSelect }));
+    } catch (e) {
+        if (e.code === 'P2002') throw new HttpError(400, 'Username already taken');
+        if (e.code === 'P2025') throw new HttpError(404, 'User not found');
+        throw e;
     }
 });
 
-// Delete a user
 router.delete('/users/:id', async (req, res) => {
-    try {
-        const userId = parseInt(req.params.id);
-        await prisma.user.delete({ where: { id: userId } });
-        res.json({ message: 'User deleted successfully' });
-    } catch (error) {
-        res.status(500).json({ error: 'Failed to delete user' });
-    }
+    const id = intParam(req.params.id);
+    if (id === req.userId) throw new HttpError(400, 'You cannot delete yourself');
+    const { count } = await prisma.user.deleteMany({ where: { id } });
+    if (!count) throw new HttpError(404, 'User not found');
+    res.json({ ok: true });
 });
 
 export default router;

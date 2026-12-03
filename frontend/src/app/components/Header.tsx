@@ -18,7 +18,6 @@ export default function Header() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const isChapterPage = pathname.includes('/chapter/');
-  const [comicCover, setComicCover] = useState<string | null>(null);
   const [dynamicGenres, setDynamicGenres] = useState<string[]>([]);
 
   const currentGenres = searchParams.get('genre') ? searchParams.get('genre')!.split(',') : [];
@@ -40,28 +39,13 @@ export default function Header() {
 
   // Fetch unique genres from backend
   useEffect(() => {
-    fetch('/api/comics/genres/list')
+    fetch('/api/comics/genres')
       .then(res => res.json())
       .then(data => {
         if (Array.isArray(data)) setDynamicGenres(data);
       })
       .catch(console.error);
   }, []);
-
-  // Fetch comic cover for the reader header
-  useEffect(() => {
-    if (isChapterPage) {
-      const match = pathname.match(/\/comic\/(\d+)\/chapter/);
-      if (match && match[1]) {
-        fetch(`/api/comics/${match[1]}`)
-          .then(res => res.json())
-          .then(data => {
-            if (data.coverUrl) setComicCover(data.coverUrl);
-          })
-          .catch(err => console.error(err));
-      }
-    }
-  }, [pathname, isChapterPage]);
 
   // Instant Live Search with Debounce
   useEffect(() => {
@@ -101,22 +85,23 @@ export default function Header() {
     }
   }, [lastScrollY]);
 
+  if (isChapterPage) return null; // the reader draws its own bars
+
   return (
     <header 
       className={`fixed top-0 left-0 w-full z-[100] bg-[#0a0a0c]/80 backdrop-blur-xl border-b border-white/5 transition-transform duration-300 ${
         isVisible ? 'translate-y-0' : '-translate-y-full'
       }`}
     >
-      <div className={`max-w-7xl mx-auto px-4 md:px-6 py-3 md:py-4 flex ${isChapterPage ? 'flex-row' : 'flex-col md:flex-row'} items-center justify-between gap-3 md:gap-0`}>
+      <div className={`max-w-7xl mx-auto px-4 md:px-6 py-3 md:py-4 flex flex-col md:flex-row items-center justify-between gap-3 md:gap-0`}>
         
         {/* Top Row on Mobile: Logo & Hamburger */}
-        <div className={`flex items-center justify-between ${isChapterPage ? 'w-auto' : 'w-full md:w-auto'}`}>
+        <div className={`flex items-center justify-between w-full md:w-auto`}>
           <Link href="/" className="text-2xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-green-500 to-teal-500">
             Comicly.
           </Link>
           
-          {!isChapterPage && (
-            <button 
+          <button 
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} 
               className="md:hidden text-gray-300 hover:text-white p-1"
             >
@@ -128,25 +113,9 @@ export default function Header() {
                 )}
               </svg>
             </button>
-          )}
         </div>
         
-        {isChapterPage ? (
-          <>
-            <div className="flex-1 flex justify-center">
-              {comicCover && (
-                <Link href={`/comic/${pathname.match(/\/comic\/(\d+)\/chapter/)?.[1]}`}>
-                  <img src={`/api/proxy?url=${encodeURIComponent(comicCover)}`} alt="Cover" className="w-8 h-11 rounded-md object-cover border border-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.4)] hover:scale-110 transition-transform" />
-                </Link>
-              )}
-            </div>
-            <Link href="/" className="flex items-center gap-2 text-gray-300 hover:text-emerald-400 font-bold transition-colors">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
-              <span className="hidden sm:inline">Home</span>
-            </Link>
-          </>
-        ) : (
-          <>
+        <>
             {/* Middle: Search & Filter (Visible on both) */}
             <div className="flex items-center gap-2 w-full md:w-auto order-3 md:order-2">
               <div className="relative shrink-0">
@@ -228,24 +197,24 @@ export default function Header() {
                     <Link href="/admin" className="text-emerald-500 hover:text-emerald-400 font-bold transition-colors">Admin Panel</Link>
                   )}
                   <div className="flex items-center gap-4 ml-4 pl-4 border-l border-white/10">
-                    <span className="text-white font-bold">{user.username}</span>
+                    <Link href="/account" className="text-white font-bold hover:text-emerald-400">{user.username}</Link>
                     <button onClick={logout} className="cursor-pointer text-gray-500 hover:text-red-400 transition-colors text-xs uppercase tracking-wider font-bold">Logout</button>
                   </div>
                 </>
               )}
               {!user && (
                 <>
+                  <Link href="/history" className="text-gray-300 hover:text-emerald-400 font-medium transition-colors">History</Link>
                   <button onClick={openLoginModal} className="text-gray-300 hover:text-emerald-400 transition-colors font-medium">Bookmarks</button>
                   <button onClick={openLoginModal} className="bg-emerald-600/20 text-emerald-400 hover:bg-emerald-500 hover:text-white px-4 py-1.5 rounded-full transition-colors border border-emerald-500/30 font-bold ml-4">Login</button>
                 </>
               )}
             </nav>
-          </>
-        )}
+        </>
       </div>
 
       {/* Mobile Menu Dropdown */}
-      {isMobileMenuOpen && !isChapterPage && (
+      {isMobileMenuOpen && (
         <div className="md:hidden bg-[#0a0a0c]/95 backdrop-blur-xl border-t border-white/5 py-4 px-4 flex flex-col gap-4 shadow-xl absolute w-full left-0 top-full">
           <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-300 font-medium hover:text-emerald-400">Library</Link>
           
@@ -257,12 +226,13 @@ export default function Header() {
                 <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-emerald-500 font-bold hover:text-emerald-400">Admin Panel</Link>
               )}
               <div className="border-t border-white/5 pt-4 mt-2 flex items-center justify-between">
-                <span className="text-white font-bold">{user.username}</span>
+                <Link href="/account" onClick={() => setIsMobileMenuOpen(false)} className="text-white font-bold">{user.username}</Link>
                 <button onClick={() => { logout(); setIsMobileMenuOpen(false); }} className="cursor-pointer text-red-400 font-bold text-sm uppercase tracking-wider">Logout</button>
               </div>
             </>
           ) : (
             <>
+              <Link href="/history" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-300 font-medium hover:text-emerald-400">History</Link>
               <button onClick={() => { openLoginModal(); setIsMobileMenuOpen(false); }} className="text-left text-gray-300 font-medium hover:text-emerald-400">Bookmarks</button>
               <div className="border-t border-white/5 pt-4 mt-2">
                 <button onClick={() => { openLoginModal(); setIsMobileMenuOpen(false); }} className="w-full bg-emerald-600/20 text-emerald-400 hover:bg-emerald-500 hover:text-white px-4 py-2 rounded-full transition-colors border border-emerald-500/30 font-bold text-center">

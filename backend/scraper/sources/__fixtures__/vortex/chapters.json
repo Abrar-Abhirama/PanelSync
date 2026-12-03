@@ -1,0 +1,157 @@
+{
+ "post": {
+  "chapters": [
+   {
+    "id": 50559,
+    "slug": "chapter-98",
+    "number": 98,
+    "title": "",
+    "unlockAt": null,
+    "becameFreeAt": null,
+    "isPermanentlyLocked": false,
+    "isShortLinkLocked": false,
+    "price": 0,
+    "mangaPostId": 278,
+    "createdAt": "2026-12-03T14:58:56.798Z",
+    "updatedAt": "2026-12-03T14:58:56.798Z",
+    "featuredImage": "",
+    "mangaPost": {
+     "postTitle": "Return of the Sword God-Rank Civil Servant",
+     "slug": "return-of-the-sword-god-rank-civil-servant",
+     "featuredImage": "https://storage.vortexscans.org/upload/2024/12/10/013357de-cebb-446a-b6fa-711fe743bf10.webp",
+     "saleActive": false,
+     "salePercentage": 0,
+     "saleEndDate": null
+    },
+    "likesCount": 0,
+    "_count": {
+     "comments": 0
+    },
+    "chapterPurchased": false,
+    "isLocked": false,
+    "isAccessible": true
+   },
+   {
+    "id": 50556,
+    "slug": "chapter-97",
+    "number": 97,
+    "title": "",
+    "unlockAt": null,
+    "becameFreeAt": null,
+    "isPermanentlyLocked": false,
+    "isShortLinkLocked": false,
+    "price": 0,
+    "mangaPostId": 278,
+    "createdAt": "2026-12-03T14:45:11.278Z",
+    "updatedAt": "2026-12-03T14:45:11.278Z",
+    "featuredImage": "",
+    "mangaPost": {
+     "postTitle": "Return of the Sword God-Rank Civil Servant",
+     "slug": "return-of-the-sword-god-rank-civil-servant",
+     "featuredImage": "https://storage.vortexscans.org/upload/2024/12/10/013357de-cebb-446a-b6fa-711fe743bf10.webp",
+     "saleActive": false,
+     "salePercentage": 0,
+     "saleEndDate": null
+    },
+    "likesCount": 0,
+    "_count": {
+     "comments": 0
+    },
+    "chapterPurchased": false,
+    "isLocked": false,
+    "isAccessible": true
+   },
+   {
+    "id": 27934,
+    "slug": "chapter-95",
+    "number": 95,
+    "title": "",
+    "unlockAt": null,
+    "becameFreeAt": null,
+    "isPermanentlyLocked": false,
+    "isShortLinkLocked": false,
+    "price": 0,
+    "mangaPostId": 278,
+    "createdAt": "2026-06-11T18:12:11.246Z",
+    "updatedAt": "2026-06-16T18:12:11.246Z",
+    "featuredImage": "",
+    "mangaPost": {
+     "postTitle": "Return of the Sword God-Rank Civil Servant",
+     "slug": "return-of-the-sword-god-rank-civil-servant",
+     "featuredImage": "https://storage.vortexscans.org/upload/2024/12/10/013357de-cebb-446a-b6fa-711fe743bf10.webp",
+     "saleActive": false,
+     "salePercentage": 0,
+     "saleEndDate": null
+    },
+    "likesCount": 23,
+    "_count": {
+     "comments": 5
+    },
+    "chapterPurchased": false,
+    "isLocked": false,
+    "isAccessible": true
+   },
+   {
+    "id": 15600,
+    "slug": "chapter-2",
+    "number": 2,
+    "title": "",
+    "unlockAt": null,
+    "becameFreeAt": null,
+    "isPermanentlyLocked": false,
+    "isShortLinkLocked": false,
+    "price": 0,
+    "mangaPostId": 278,
+    "createdAt": "2024-11-01T17:25:16.989Z",
+    "updatedAt": "2026-02-22T21:22:57.363Z",
+    "featuredImage": "https://storage.vortexscans.org/upload/2024/11/01/70ff086d-3dce-434e-8bcc-e0e8c4a171ff.webp",
+    "mangaPost": {
+     "postTitle": "Return of the Sword God-Rank Civil Servant",
+     "slug": "return-of-the-sword-god-rank-civil-servant",
+     "featuredImage": "https://storage.vortexscans.org/upload/2024/12/10/013357de-cebb-446a-b6fa-711fe743bf10.webp",
+     "saleActive": false,
+     "salePercentage": 0,
+     "saleEndDate": null
+    },
+    "likesCount": 123,
+    "_count": {
+     "comments": 4
+    },
+    "chapterPurchased": false,
+    "isLocked": false,
+    "isAccessible": true
+   },
+   {
+    "id": 15599,
+    "slug": "chapter-1",
+    "number": 1,
+    "title": "",
+    "unlockAt": null,
+    "becameFreeAt": null,
+    "isPermanentlyLocked": false,
+    "isShortLinkLocked": false,
+    "price": 0,
+    "mangaPostId": 278,
+    "createdAt": "2024-10-31T18:07:07.830Z",
+    "updatedAt": "2026-02-22T19:21:05.132Z",
+    "featuredImage": "https://storage.vortexscans.org/upload/2024/10/31/1219865e-e782-4819-ac49-996bb8a57e0a.webp",
+    "mangaPost": {
+     "postTitle": "Return of the Sword God-Rank Civil Servant",
+     "slug": "return-of-the-sword-god-rank-civil-servant",
+     "featuredImage": "https://storage.vortexscans.org/upload/2024/12/10/013357de-cebb-446a-b6fa-711fe743bf10.webp",
+     "saleActive": false,
+     "salePercentage": 0,
+     "saleEndDate": null
+    },
+    "likesCount": 139,
+    "_count": {
+     "comments": 7
+    },
+    "chapterPurchased": false,
+    "isLocked": false,
+    "isAccessible": true
+   }
+  ]
+ },
+ "totalChapterCount": 97
+}

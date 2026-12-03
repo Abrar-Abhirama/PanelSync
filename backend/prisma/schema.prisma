@@ -7,95 +7,182 @@ datasource db {
 }
 
 model User {
-  id               Int                @id @default(autoincrement())
-  username         String             @unique
-  password         String
-  role             String             @default("USER")
-  createdAt        DateTime           @default(now())
-  readingProgress  ReadingProgress[]
-  bookmarks        Bookmark[]
-  readingHistory   ReadingHistory[]
+  id              Int               @id @default(autoincrement())
+  username        String            @unique
+  password        String
+  role            String            @default("USER") // USER | ADMIN
+  createdAt       DateTime          @default(now())
+  readingProgress ReadingProgress[]
+  bookmarks       Bookmark[]
+  readingHistory  ReadingHistory[]
+  reports         Report[]
 }
 
+// One row per scraped site. Code for each site lives in scraper/sources/<key>.js
+model Source {
+  id              Int           @id @default(autoincrement())
+  key             String        @unique // "asura", "vortex", "mangadex"
+  name            String
+  enabled         Boolean       @default(true)
+  priority        Int           @default(0) // higher = preferred default source
+  health          String        @default("UNKNOWN") // UNKNOWN | OK | BLOCKED | BROKEN
+  lastOkAt        DateTime?
+  lastCheckAt     DateTime?
+  lastError       String?       @db.Text
+  blockedUntil    DateTime?
+  syncRequestedAt DateTime? // set by admin, picked up by the worker
+  sourceComics    SourceComic[]
+  runs            ScrapeRun[]
+}
+
+// The comic a reader sees. Several sources can point at one Comic.
 model Comic {
-  id               Int                @id @default(autoincrement())
-  title            String
-  description      String?            @db.Text
-  coverUrl         String?            @db.Text
-  sourceId         String?            @unique
-  author           String?
-  artist           String?
-  rating           Float?
-  status           String?
-  language         String?
-  type             String?
-  altTitles        String[]
-  demographic      String?
-  serialization    String?
-  genres           String[]
-  releaseDate      String?
-  sourceName       String?
-  createdAt        DateTime           @default(now())
-  chapters         Chapter[]
-  readingProgress  ReadingProgress[]
-  bookmarks        Bookmark[]
-  readingHistory   ReadingHistory[]
+  id            Int               @id @default(autoincrement())
+  title         String
+  matchKeys     String[] // normalized title + alt titles, used to link sources
+  description   String?           @db.Text
+  coverUrl      String?           @db.Text
+  author        String?
+  artist        String?
+  rating        Float?
+  status        String? // Ongoing | Completed | Hiatus | Dropped
+  type          String? // Manhwa | Manga | Manhua
+  language      String?
+  altTitles     String[]
+  genres        String[]
+  demographic   String?
+  releaseDate   String?
+  latestChapter Float?
+  lastChapterAt DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @default(now()) @updatedAt
+  sources       SourceComic[]
+  readingProgress ReadingProgress[]
+  bookmarks     Bookmark[]
+  readingHistory ReadingHistory[]
+
+  @@index([lastChapterAt])
+  @@index([matchKeys], type: Gin)
+  @@index([genres], type: Gin)
+}
+
+// Comic X as published on source Y.
+model SourceComic {
+  id            Int       @id @default(autoincrement())
+  comicId       Int
+  comic         Comic     @relation(fields: [comicId], references: [id], onDelete: Cascade)
+  sourceId      Int
+  source        Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  sourceComicId String // stable id/slug on the source site
+  url           String?   @db.Text
+  title         String
+  latestChapter Float?
+  listingMarker String? // what the listing page showed last time (chapter count / update time)
+  needsSync     Boolean   @default(true) // listing saw a change; worker fetches details
+  lastSyncedAt  DateTime?
+  chapters      Chapter[]
+
+  @@unique([sourceId, sourceComicId])
+  @@index([comicId])
+  @@index([needsSync])
 }
 
 model Chapter {
-  id               Int                @id @default(autoincrement())
-  comicId          Int
-  comic            Comic              @relation(fields: [comicId], references: [id], onDelete: Cascade)
-  title            String?
-  chapterNumber    Float
-  sourceId         String?            @unique
-  sourceUrl        String?            @db.Text
-  releaseDate      String?
-  translator       String?
-  createdAt        DateTime           @default(now())
-  pages            Page[]
-  readingProgress  ReadingProgress[]
-  readingHistory   ReadingHistory[]
+  id              Int               @id @default(autoincrement())
+  sourceComicId   Int
+  sourceComic     SourceComic       @relation(fields: [sourceComicId], references: [id], onDelete: Cascade)
+  sourceChapterId String
+  number          Float
+  title           String?
+  url             String?           @db.Text
+  releasedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  pagesFetchedAt  DateTime?
+  pages           Page[]
+  readingProgress ReadingProgress[]
+  readingHistory  ReadingHistory[]
+  reports         Report[]
+
+  @@unique([sourceComicId, sourceChapterId])
+  @@index([sourceComicId, number])
 }
 
 model Page {
-  id               Int      @id @default(autoincrement())
-  chapterId        Int
-  chapter          Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  pageNumber       Int
-  imageUrl         String   @db.Text
+  id         Int     @id @default(autoincrement())
+  chapterId  Int
+  chapter    Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  pageNumber Int
+  imageUrl   String  @db.Text
+
+  @@unique([chapterId, pageNumber])
 }
 
 model ReadingProgress {
-  userId           Int
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  comicId          Int
-  comic            Comic    @relation(fields: [comicId], references: [id], onDelete: Cascade)
-  chapterId        Int
-  chapter          Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  pageNumber       Int
-  updatedAt        DateTime @default(now()) @updatedAt
+  userId        Int
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comicId       Int
+  comic         Comic    @relation(fields: [comicId], references: [id], onDelete: Cascade)
+  chapterId     Int
+  chapter       Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  chapterNumber Float // survives switching sources
+  pageNumber    Int
+  updatedAt     DateTime @default(now()) @updatedAt
 
   @@id([userId, comicId])
+  @@index([userId, updatedAt])
 }
 
 model Bookmark {
-  userId           Int
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  comicId          Int
-  comic            Comic    @relation(fields: [comicId], references: [id], onDelete: Cascade)
-  createdAt        DateTime @default(now())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comicId   Int
+  comic     Comic    @relation(fields: [comicId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 
   @@id([userId, comicId])
 }
 
+// One row per (user, chapter): doubles as the "already read" marker.
 model ReadingHistory {
-  id               Int      @id @default(autoincrement())
-  userId           Int
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  comicId          Int
-  comic            Comic    @relation(fields: [comicId], references: [id], onDelete: Cascade)
-  chapterId        Int
-  chapter          Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  readAt           DateTime @default(now())
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comicId   Int
+  comic     Comic    @relation(fields: [comicId], references: [id], onDelete: Cascade)
+  chapterId Int
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  readAt    DateTime @default(now())
+
+  @@unique([userId, chapterId])
+  @@index([userId, comicId])
+  @@index([readAt])
+}
+
+model ScrapeRun {
+  id         Int       @id @default(autoincrement())
+  sourceId   Int
+  source     Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  kind       String // incremental | full | details | health
+  status     String    @default("RUNNING") // RUNNING | OK | FAILED
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  itemsSeen  Int       @default(0)
+  itemsNew   Int       @default(0)
+  errorType  String? // BLOCKED | NETWORK | HTTP | PARSE
+  error      String?   @db.Text
+
+  @@index([sourceId, startedAt])
+}
+
+model Report {
+  id         Int       @id @default(autoincrement())
+  chapterId  Int
+  chapter    Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  userId     Int?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reason     String
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@index([resolvedAt])
 }

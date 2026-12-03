@@ -1,392 +1,293 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-
 import { useAuth } from '../../../../contexts/AuthContext';
-import Cookies from 'js-cookie';
+import { api, img, chapterLabel } from '../../../../lib/api';
+import { saveGuestProgress } from '../../../../lib/guest';
+
+type Chapter = {
+  id: number; number: number; title: string | null; sourceUrl: string | null;
+  comic: { id: number; title: string; coverUrl: string | null };
+  source: { key: string; name: string };
+  prevChapterId: number | null; nextChapterId: number | null;
+  alternatives: { id: number; key: string; name: string }[];
+  pages: string[];
+  pageError: { type: string; message: string } | null;
+};
+type Mode = 'long_strip' | 'single_page';
+const WIDTHS: [string, string][] = [['max-w-[500px]', 'Narrow'], ['max-w-[720px]', 'Medium'], ['w-full', 'Full']];
+
+/** A page image that can be retried when the source CDN hiccups. */
+function PageImage({ src, n, eager }: { src: string; n: number; eager: boolean }) {
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  return (
+    <div data-page={n} className="reader-page w-full relative bg-gray-900/60 min-h-[300px] flex items-center justify-center">
+      {failed ? (
+        <button onClick={e => { e.stopPropagation(); setFailed(false); setAttempt(a => a + 1); }}
+          className="relative z-40 my-20 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm">
+          Page {n} failed to load. Tap to retry
+        </button>
+      ) : (
+        <img
+          key={attempt}
+          src={img(src) + (attempt ? `&r=${attempt}` : '')}
+          alt={`Page ${n}`}
+          loading={eager ? 'eager' : 'lazy'}
+          onError={() => setFailed(true)}
+          className="w-full h-auto"
+        />
+      )}
+    </div>
+  );
+}
 
 export default function ChapterReadingPage() {
-  const params = useParams();
-  const [chapter, setChapter] = useState<any>(null);
-  const [allChapters, setAllChapters] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showChapterList, setShowChapterList] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
-  const [imageWidth, setImageWidth] = useState('max-w-[720px]'); // Default
-  const [showUI, setShowUI] = useState(true);
-  const { user, token, isLoading: isAuthLoading, openLoginModal } = useAuth();
-  const [showPaywall, setShowPaywall] = useState(false);
-  const [readingMode, setReadingMode] = useState<'long_strip' | 'single_page'>('long_strip');
-  const [currentPageIndex, setCurrentPageIndex] = useState(0);
+  const params = useParams<{ id: string; chapterId: string }>();
+  const comicId = Number(params.id);
+  const chapterId = Number(params.chapterId);
   const router = useRouter();
+  const { user, token, isLoading: authLoading } = useAuth();
 
-  // Load saved settings
+  const [chapter, setChapter] = useState<Chapter | null>(null);
+  const [error, setError] = useState('');
+  const [allChapters, setAllChapters] = useState<{ id: number; number: number; title: string | null }[]>([]);
+  const [showList, setShowList] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showUI, setShowUI] = useState(true);
+  const [mode, setMode] = useState<Mode>('long_strip');
+  const [width, setWidth] = useState('max-w-[720px]');
+  const [page, setPage] = useState(0); // 0-based index of the page in view
+  const [reported, setReported] = useState(false);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    const savedWidth = localStorage.getItem('reader_image_width');
-    if (savedWidth) setImageWidth(savedWidth);
-    
-    const savedMode = localStorage.getItem('reader_mode') as 'long_strip' | 'single_page';
-    if (savedMode) setReadingMode(savedMode);
+    setMode((localStorage.getItem('reader_mode') as Mode) || 'long_strip');
+    setWidth(localStorage.getItem('reader_image_width') || 'max-w-[720px]');
   }, []);
 
-  const changeImageWidth = (width: string) => {
-    setImageWidth(width);
-    localStorage.setItem('reader_image_width', width);
-  };
-
-  const changeReadingMode = (mode: 'long_strip' | 'single_page') => {
-    setReadingMode(mode);
-    localStorage.setItem('reader_mode', mode);
-  };
-
-  // Paywall Logic & Tracking Progress
   useEffect(() => {
-    if (isAuthLoading) return;
-    
-    if (!user) {
-      const hasRead = Cookies.get('free_chapter_read');
-      if (hasRead) {
-        setShowPaywall(true);
-      } else {
-        Cookies.set('free_chapter_read', 'true', { expires: 30 }); // Allow 1 free chapter
-      }
-    } else {
-      setShowPaywall(false);
-      
-      // TRACK PROGRESS IN BACKGROUND
-      if (token && params.id && params.chapterId) {
-        fetch(`/api/user/read/${params.id}/${params.chapterId}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        }).catch(err => console.error('Failed to track progress:', err));
-      }
-    }
-  }, [user, token, isAuthLoading, params.id, params.chapterId]);
-
-  useEffect(() => {
-    if (!params.chapterId) return;
-    // Fetch the specific chapter and all its pages from the backend
-    fetch(`/api/comics/chapters/${params.chapterId}`)
-      .then((res) => res.json())
-      .then((data) => {
-        setChapter(data);
-        setLoading(false);
+    setChapter(null);
+    setError('');
+    setPage(0);
+    setReported(false);
+    window.scrollTo(0, 0);
+    api<Chapter>(`/chapters/${chapterId}`)
+      .then(ch => {
+        setChapter(ch);
+        api(`/comics/${comicId}/chapters?source=${ch.source.key}`).then(setAllChapters).catch(() => {});
       })
-      .catch((err) => {
-        console.error('Failed to fetch chapter', err);
-        setLoading(false);
-      });
+      .catch(e => setError(e.status === 404 ? 'Chapter not found' : e.message));
+  }, [chapterId, comicId]);
 
-    // Fetch the full comic to get the list of all chapters for our popup
-    fetch(`/api/comics/${params.id}`)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.chapters) {
-          setAllChapters(data.chapters);
-        }
-      });
-  }, [params.chapterId, params.id]);
+  // Save progress (debounced): account when logged in, localStorage for guests.
+  useEffect(() => {
+    if (!chapter || authLoading || !chapter.pages.length) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      const pageNumber = page + 1;
+      if (user && token) {
+        api('/user/progress', { method: 'POST', body: { chapterId: chapter.id, pageNumber }, token }).catch(() => {});
+      } else {
+        saveGuestProgress({
+          comicId, chapterId: chapter.id, chapterNumber: chapter.number, chapterTitle: chapter.title, pageNumber,
+          readAt: new Date().toISOString(), comic: { title: chapter.comic.title, coverUrl: chapter.comic.coverUrl },
+        });
+      }
+    }, 1500);
+    return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
+  }, [chapter, page, user, token, authLoading, comicId]);
 
-  if (loading) {
+  // Long strip: track which page is on screen.
+  useEffect(() => {
+    if (mode !== 'long_strip' || !chapter?.pages.length) return;
+    const obs = new IntersectionObserver(entries => {
+      for (const e of entries) if (e.isIntersecting) setPage(Number((e.target as HTMLElement).dataset.page) - 1);
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    document.querySelectorAll('.reader-page').forEach(el => obs.observe(el));
+    return () => obs.disconnect();
+  }, [mode, chapter]);
+
+  // Single page: preload the next three images.
+  useEffect(() => {
+    if (mode !== 'single_page' || !chapter) return;
+    chapter.pages.slice(page + 1, page + 4).forEach(u => { new Image().src = img(u); });
+  }, [mode, page, chapter]);
+
+  const goChapter = useCallback((id: number | null) => { if (id) router.push(`/comic/${comicId}/chapter/${id}`); }, [router, comicId]);
+
+  const forward = useCallback(() => {
+    if (!chapter) return;
+    if (mode === 'single_page') {
+      if (page < chapter.pages.length - 1) { setPage(page + 1); window.scrollTo(0, 0); } else goChapter(chapter.nextChapterId);
+    } else window.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' });
+  }, [chapter, mode, page, goChapter]);
+
+  const back = useCallback(() => {
+    if (!chapter) return;
+    if (mode === 'single_page') {
+      if (page > 0) { setPage(page - 1); window.scrollTo(0, 0); } else goChapter(chapter.prevChapterId);
+    } else window.scrollBy({ top: -window.innerHeight * 0.8, behavior: 'smooth' });
+  }, [chapter, mode, page, goChapter]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'ArrowRight' || e.key === 'd') forward();
+      else if (e.key === 'ArrowLeft' || e.key === 'a') back();
+      else if (e.key === ']') goChapter(chapter?.nextChapterId ?? null);
+      else if (e.key === '[') goChapter(chapter?.prevChapterId ?? null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [forward, back, goChapter, chapter]);
+
+  const changeMode = (m: Mode) => { setMode(m); setPage(0); localStorage.setItem('reader_mode', m); };
+  const changeWidth = (w: string) => { setWidth(w); localStorage.setItem('reader_image_width', w); };
+
+  const report = async () => {
+    const reason = window.prompt('What is wrong with this chapter? (missing pages, wrong chapter, broken images…)');
+    if (!reason?.trim()) return;
+    await api(`/chapters/${chapterId}/report`, { method: 'POST', body: { reason }, token }).then(() => setReported(true)).catch(e => alert(e.message));
+  };
+
+  if (error) {
     return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center">
-        <p className="text-xl animate-pulse">Loading pages...</p>
-      </div>
+      <main className="min-h-screen bg-black text-white flex flex-col items-center justify-center gap-4">
+        <h1 className="text-2xl font-bold">{error}</h1>
+        <Link href={`/comic/${comicId}`} className="text-emerald-400 hover:text-emerald-300">← Back to comic</Link>
+      </main>
     );
   }
-
   if (!chapter) {
-    return (
-      <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center">
-        <h1 className="text-3xl font-bold mb-4">Chapter not found</h1>
-        <Link href={`/comic/${params.id}`} className="text-purple-400 hover:text-purple-300">
-          ← Back to Comic
-        </Link>
-      </div>
-    );
+    return <main className="min-h-screen bg-black text-white flex items-center justify-center"><p className="animate-pulse">Loading pages…</p></main>;
   }
 
-  const handleLeftClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (readingMode === 'single_page') {
-      if (currentPageIndex > 0) {
-        setCurrentPageIndex(currentPageIndex - 1);
-        window.scrollTo(0, 0);
-      } else if (chapter.prevChapterId) {
-        router.push(`/comic/${params.id}/chapter/${chapter.prevChapterId}`);
-      }
-    } else {
-      window.scrollBy({ top: -(window.innerHeight * 0.8), behavior: 'smooth' });
-    }
-  };
-
-  const handleRightClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (readingMode === 'single_page') {
-      if (chapter.pages && currentPageIndex < chapter.pages.length - 1) {
-        setCurrentPageIndex(currentPageIndex + 1);
-        window.scrollTo(0, 0);
-      } else if (chapter.nextChapterId) {
-        router.push(`/comic/${params.id}/chapter/${chapter.nextChapterId}`);
-      }
-    } else {
-      window.scrollBy({ top: window.innerHeight * 0.8, behavior: 'smooth' });
-    }
-  };
+  const total = chapter.pages.length;
+  const btn = 'flex items-center justify-center py-2.5 rounded-lg text-sm font-medium transition-colors';
+  const opt = (on: boolean) => `flex-1 py-2.5 rounded-lg text-sm font-medium ${on ? 'bg-emerald-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`;
 
   return (
-    <main 
-      className="min-h-screen bg-[#050505] text-white selection:bg-emerald-500/30 relative"
-    >
-      {/* Tap Navigation Zones */}
-      <div className="fixed inset-0 z-30 flex">
-        <div className="w-[30%] h-full cursor-pointer" onClick={handleLeftClick} />
-        <div className="w-[40%] h-full cursor-pointer" onClick={() => setShowUI(!showUI)} />
-        <div className="w-[30%] h-full cursor-pointer" onClick={handleRightClick} />
+    <main className="min-h-screen bg-[#050505] text-white relative">
+      {/* Tap zones: left = back, middle = toggle UI, right = forward */}
+      <div className="fixed inset-0 z-30 flex" aria-hidden="true">
+        <div className="w-[30%] h-full" onClick={back} />
+        <div className="w-[40%] h-full" onClick={() => setShowUI(v => !v)} />
+        <div className="w-[30%] h-full" onClick={forward} />
       </div>
-      {/* Comic Pages Container */}
-      <div className={`pt-24 pb-24 flex flex-col items-center w-full mx-auto bg-black shadow-2xl min-h-screen transition-all duration-300 ${imageWidth}`}>
-        {chapter.pages && chapter.pages.length > 0 ? (
-          readingMode === 'single_page' ? (
-            <div className="w-full relative bg-gray-900 min-h-[400px] flex items-center justify-center">
-              <span className="absolute text-gray-700 text-sm z-0">Page {chapter.pages[currentPageIndex]?.pageNumber}</span>
-              <img 
-                src={`/api/proxy?url=${encodeURIComponent(chapter.pages[currentPageIndex]?.imageUrl)}`} 
-                alt={`Page ${chapter.pages[currentPageIndex]?.pageNumber}`}
-                className="w-full max-h-screen object-contain relative z-10"
-              />
-            </div>
+
+      <div className={`pt-20 pb-28 flex flex-col items-center mx-auto bg-black min-h-screen ${width}`}>
+        {total ? (
+          mode === 'single_page' ? (
+            <PageImage key={page} src={chapter.pages[page]} n={page + 1} eager />
           ) : (
-            chapter.pages.map((page: any) => (
-              <div key={page.id} className="w-full relative mb-1 bg-gray-900 min-h-[400px] flex items-center justify-center">
-                <span className="absolute text-gray-700 text-sm z-0">Page {page.pageNumber}</span>
-                <img 
-                  src={`/api/proxy?url=${encodeURIComponent(page.imageUrl)}`} 
-                  alt={`Page ${page.pageNumber}`}
-                  className="w-full h-auto relative z-10"
-                  loading="lazy" 
-                />
-              </div>
-            ))
+            chapter.pages.map((src, i) => <PageImage key={src} src={src} n={i + 1} eager={i < 3} />)
           )
         ) : (
-          <div className="flex flex-col items-center justify-center mt-32 text-center p-6 bg-[#0a0a0c] border border-white/5 rounded-2xl max-w-md mx-auto relative z-20" onClick={(e) => e.stopPropagation()}>
-            <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-500 mb-6 shadow-[0_0_15px_rgba(16,185,129,0.5)]"></div>
-            <h2 className="text-2xl font-bold text-white mb-3">Summoning Pages...</h2>
-            <p className="text-gray-400 text-sm leading-relaxed mb-6">
-              The background worker is currently extracting the image pages for this chapter directly from the source.
-            </p>
-            <p className="text-emerald-400 text-xs font-bold uppercase tracking-wider bg-emerald-500/10 px-4 py-2 rounded-lg border border-emerald-500/20">
-              Refresh the page in a few seconds!
-            </p>
+          <div className="relative z-40 mt-24 text-center p-6 bg-[#0a0a0c] border border-white/10 rounded-2xl max-w-md">
+            <h2 className="text-xl font-bold mb-2">Pages are not available</h2>
+            <p className="text-gray-400 text-sm mb-5">{chapter.pageError?.message || 'The source returned no images for this chapter.'}</p>
+            {chapter.alternatives.length > 0 && (
+              <div className="flex flex-col gap-2 mb-4">
+                <p className="text-sm text-gray-300">Read this chapter on another source:</p>
+                {chapter.alternatives.map(a => (
+                  <Link key={a.id} href={`/comic/${comicId}/chapter/${a.id}`} className="bg-emerald-600 hover:bg-emerald-500 rounded-lg py-2 font-semibold">{a.name}</Link>
+                ))}
+              </div>
+            )}
+            <button onClick={() => window.location.reload()} className="text-sm text-gray-400 hover:text-white underline">Try again</button>
+          </div>
+        )}
+
+        {total > 0 && mode === 'long_strip' && (
+          <div className="relative z-40 w-full p-6 flex flex-col items-center gap-3">
+            {chapter.nextChapterId ? (
+              <Link href={`/comic/${comicId}/chapter/${chapter.nextChapterId}`} className="w-full max-w-sm text-center bg-emerald-600 hover:bg-emerald-500 rounded-xl py-4 font-bold">
+                Next chapter →
+              </Link>
+            ) : (
+              <p className="text-gray-400">You are all caught up on {chapter.source.name}.</p>
+            )}
           </div>
         )}
       </div>
 
-      {/* Bottom Navigation */}
-      <div 
-        className={`fixed bottom-0 w-full bg-[#0a0a0c]/80 backdrop-blur-xl p-4 border-t border-white/5 flex justify-center z-50 transition-transform duration-300 ${
-          showUI ? 'translate-y-0' : 'translate-y-full'
-        }`}
-        onClick={(e) => e.stopPropagation()} // Prevent closing when interacting with buttons
-      >
-        <div className="flex items-center gap-4 w-full md:max-w-[720px] justify-between">
-          {/* Previous Chapter */}
-          {chapter.prevChapterId ? (
-            <Link 
-              href={`/comic/${params.id}/chapter/${chapter.prevChapterId}`}
-              className="flex-1 max-w-[140px] flex items-center justify-center gap-2 py-2.5 bg-white/5 hover:bg-white/10 rounded-lg text-sm font-medium transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-              Prev
-            </Link>
-          ) : (
-            <div className="flex-1 max-w-[140px] flex items-center justify-center gap-2 py-2.5 bg-white/5 opacity-50 rounded-lg text-sm font-medium cursor-not-allowed text-gray-500">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-              Prev
-            </div>
+      {/* Top bar */}
+      <div className={`fixed top-0 w-full z-50 bg-[#0a0a0c]/85 backdrop-blur-xl border-b border-white/5 transition-transform ${showUI ? '' : '-translate-y-full'}`}>
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
+          <Link href={`/comic/${comicId}`} className="text-gray-300 hover:text-emerald-400 shrink-0" aria-label="Back to comic">←</Link>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold truncate">{chapter.comic.title}</p>
+            <p className="text-xs text-gray-400 truncate">{chapterLabel(chapter)} · {chapter.source.name}{total ? ` · ${page + 1}/${total}` : ''}</p>
+          </div>
+          {chapter.alternatives.length > 0 && (
+            <select aria-label="Switch source" value="" onChange={e => goChapter(Number(e.target.value))}
+              className="bg-white/5 border border-white/10 rounded-lg text-xs p-1.5 max-w-[120px]">
+              <option value="">Source…</option>
+              {chapter.alternatives.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
           )}
+        </div>
+        {total > 0 && <div className="h-0.5 bg-emerald-500 transition-all" style={{ width: `${((page + 1) / total) * 100}%` }} />}
+      </div>
 
-          {/* Chapter List Popup Trigger */}
-          <button 
-            onClick={() => setShowChapterList(true)}
-            className="text-gray-300 hover:text-emerald-400 font-bold transition-colors text-sm flex items-center justify-center gap-2 px-4 py-2.5 bg-white/5 hover:bg-white/10 rounded-lg flex-1 mx-2 truncate"
-            title={chapter.title || `Chapter ${chapter.chapterNumber}`}
-          >
-            <span className="truncate">{chapter.title || `Chapter ${chapter.chapterNumber}`}</span>
-            <svg className="w-4 h-4 text-gray-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-          </button>
-
-          {/* Next Chapter */}
-          {chapter.nextChapterId ? (
-            <Link 
-              href={`/comic/${params.id}/chapter/${chapter.nextChapterId}`}
-              className="flex-1 max-w-[140px] flex items-center justify-center gap-2 py-2.5 bg-emerald-600 hover:bg-emerald-500 shadow-[0_0_15px_rgba(16,185,129,0.3)] text-white rounded-lg text-sm font-medium transition-all"
-            >
-              Next
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-            </Link>
-          ) : (
-            <div className="flex-1 max-w-[140px] flex items-center justify-center gap-2 py-2.5 bg-white/5 opacity-50 rounded-lg text-sm font-medium cursor-not-allowed text-gray-500">
-              Next
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-            </div>
-          )}
-          {/* Settings Button */}
-          <button 
-            onClick={(e) => { e.stopPropagation(); setShowSettings(true); }}
-            className="flex items-center justify-center p-2.5 bg-white/5 hover:bg-white/10 rounded-lg text-gray-400 hover:text-emerald-400 transition-colors"
-            title="Reader Settings"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-          </button>
+      {/* Bottom bar */}
+      <div className={`fixed bottom-0 w-full z-50 bg-[#0a0a0c]/85 backdrop-blur-xl p-3 border-t border-white/5 transition-transform ${showUI ? '' : 'translate-y-full'}`}>
+        <div className="flex items-center gap-2 max-w-3xl mx-auto">
+          <button onClick={() => goChapter(chapter.prevChapterId)} disabled={!chapter.prevChapterId} className={`${btn} px-4 bg-white/5 hover:bg-white/10 disabled:opacity-40`}>←<span className="hidden sm:inline">&nbsp;Prev</span></button>
+          <button onClick={() => setShowList(true)} className={`${btn} flex-1 min-w-0 px-3 bg-white/5 hover:bg-white/10`}><span className="truncate">{chapterLabel(chapter)}</span> ▾</button>
+          <button onClick={() => goChapter(chapter.nextChapterId)} disabled={!chapter.nextChapterId} className={`${btn} px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:bg-white/5`}><span className="hidden sm:inline">Next&nbsp;</span>→</button>
+          <button onClick={() => setShowSettings(true)} className={`${btn} px-3 bg-white/5 hover:bg-white/10`} aria-label="Reader settings">⚙</button>
         </div>
       </div>
 
-      {/* Chapter List Modal */}
-      {showChapterList && (
-        <div 
-          className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex justify-center items-end sm:items-center p-4 cursor-default"
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowChapterList(false); // Close if clicking backdrop
-          }}
-        >
-          <div 
-            className="bg-[#0a0a0c] border border-white/10 w-full max-w-md max-h-[70vh] rounded-2xl flex flex-col shadow-2xl animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:fade-in duration-300"
-            onClick={(e) => e.stopPropagation()} // Prevent close if clicking inside modal
-          >
-            <div className="p-4 border-b border-white/10 flex justify-between items-center bg-white/5">
-              <h3 className="font-bold text-lg text-emerald-400">Chapters</h3>
-              <button onClick={() => setShowChapterList(false)} className="text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 p-2 rounded-lg transition-colors">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+      {showList && (
+        <div className="fixed inset-0 z-[100] bg-black/80 flex justify-center items-end sm:items-center p-4" onClick={() => setShowList(false)}>
+          <div className="bg-[#0a0a0c] border border-white/10 w-full max-w-md max-h-[70vh] rounded-2xl flex flex-col" onClick={e => e.stopPropagation()} role="dialog" aria-label="Chapters">
+            <div className="p-4 border-b border-white/10 flex justify-between items-center">
+              <h3 className="font-bold text-emerald-400">Chapters · {chapter.source.name}</h3>
+              <button onClick={() => setShowList(false)} aria-label="Close" className="text-gray-400 hover:text-white">✕</button>
             </div>
-            <div className="overflow-y-auto p-3 flex flex-col gap-2">
-              {allChapters.map((chap) => {
-                const isActive = chap.id === chapter.id;
-                return (
-                  <Link 
-                    key={chap.id}
-                    href={`/comic/${params.id}/chapter/${chap.id}`} 
-                    onClick={() => setShowChapterList(false)} 
-                    className={`p-4 rounded-xl transition-all flex justify-between items-center ${
-                      isActive 
-                        ? 'bg-emerald-500/20 border border-emerald-500/30' 
-                        : 'bg-white/5 hover:bg-white/10 border border-transparent hover:border-white/10'
-                    }`}
-                  >
-                    <span className={`font-medium ${isActive ? 'text-emerald-400' : 'text-gray-300'}`}>
-                      {chap.title || `Chapter ${chap.chapterNumber}`}
-                    </span>
-                    {isActive && <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>}
-                  </Link>
-                );
-              })}
+            <div className="overflow-y-auto p-3 flex flex-col gap-1.5">
+              {allChapters.map(c => (
+                <Link key={c.id} href={`/comic/${comicId}/chapter/${c.id}`} onClick={() => setShowList(false)}
+                  ref={c.id === chapter.id ? el => el?.scrollIntoView({ block: 'center' }) : undefined}
+                  className={`p-3 rounded-xl ${c.id === chapter.id ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/5 hover:bg-white/10 text-gray-300'}`}>
+                  {chapterLabel(c)}
+                </Link>
+              ))}
             </div>
           </div>
         </div>
       )}
 
-      {/* Settings Modal */}
       {showSettings && (
-        <div 
-          className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex justify-center items-end sm:items-center p-4 cursor-default"
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowSettings(false);
-          }}
-        >
-          <div 
-            className="bg-[#0a0a0c] border border-white/10 w-full max-w-sm rounded-2xl flex flex-col shadow-2xl animate-in slide-in-from-bottom-10 sm:slide-in-from-bottom-0 sm:fade-in duration-300"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-4 border-b border-white/10 flex justify-between items-center bg-white/5">
-              <h3 className="font-bold text-lg text-emerald-400">Reader Settings</h3>
-              <button onClick={() => setShowSettings(false)} className="text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 p-2 rounded-lg transition-colors">
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
+        <div className="fixed inset-0 z-[100] bg-black/80 flex justify-center items-end sm:items-center p-4" onClick={() => setShowSettings(false)}>
+          <div className="bg-[#0a0a0c] border border-white/10 w-full max-w-sm rounded-2xl p-5 flex flex-col gap-5" onClick={e => e.stopPropagation()} role="dialog" aria-label="Reader settings">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-emerald-400">Reader settings</h3>
+              <button onClick={() => setShowSettings(false)} aria-label="Close" className="text-gray-400 hover:text-white">✕</button>
             </div>
-            
-            <div className="p-5 flex flex-col gap-6">
-              {/* Reading Mode Setting */}
-              <div>
-                <label className="text-sm font-bold text-gray-400 mb-3 block uppercase tracking-wider">Reading Mode</label>
-                <div className="flex gap-2">
-                  <button 
-                    onClick={() => changeReadingMode('long_strip')}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${readingMode === 'long_strip' ? 'bg-emerald-600 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white border border-transparent hover:border-white/10'}`}
-                  >
-                    Long Strip
-                  </button>
-                  <button 
-                    onClick={() => {
-                      changeReadingMode('single_page');
-                      setCurrentPageIndex(0);
-                    }}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${readingMode === 'single_page' ? 'bg-emerald-600 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white border border-transparent hover:border-white/10'}`}
-                  >
-                    Single Page
-                  </button>
-                </div>
-              </div>
-
-              {/* Image Width Setting */}
-              <div>
-                <label className="text-sm font-bold text-gray-400 mb-3 block uppercase tracking-wider">Image Width</label>
-                <div className="flex gap-2">
-                  <button 
-                    onClick={() => changeImageWidth('max-w-[500px]')}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${imageWidth === 'max-w-[500px]' ? 'bg-emerald-600 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white border border-transparent hover:border-white/10'}`}
-                  >
-                    Narrow
-                  </button>
-                  <button 
-                    onClick={() => changeImageWidth('max-w-[720px]')}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${imageWidth === 'max-w-[720px]' ? 'bg-emerald-600 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white border border-transparent hover:border-white/10'}`}
-                  >
-                    Medium
-                  </button>
-                  <button 
-                    onClick={() => changeImageWidth('w-full')}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-medium transition-all ${imageWidth === 'w-full' ? 'bg-emerald-600 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white border border-transparent hover:border-white/10'}`}
-                  >
-                    Full
-                  </button>
-                </div>
+            <div>
+              <p className="text-xs font-bold text-gray-400 mb-2 uppercase">Reading mode</p>
+              <div className="flex gap-2">
+                <button onClick={() => changeMode('long_strip')} className={opt(mode === 'long_strip')}>Long strip</button>
+                <button onClick={() => changeMode('single_page')} className={opt(mode === 'single_page')}>Single page</button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Paywall Overlay */}
-      {showPaywall && (
-        <div className="fixed inset-0 z-[150] flex flex-col items-center justify-center p-4 bg-[#0a0a0c]/90 backdrop-blur-xl">
-          <div className="text-center max-w-md">
-            <div className="bg-emerald-500/20 text-emerald-400 p-4 rounded-full w-20 h-20 mx-auto flex items-center justify-center mb-6">
-              <svg className="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+            <div>
+              <p className="text-xs font-bold text-gray-400 mb-2 uppercase">Image width</p>
+              <div className="flex gap-2">
+                {WIDTHS.map(([w, l]) => <button key={w} onClick={() => changeWidth(w)} className={opt(width === w)}>{l}</button>)}
+              </div>
             </div>
-            <h2 className="text-3xl font-black text-white mb-4">
-              Unlock Unlimited Reading
-            </h2>
-            <p className="text-gray-400 mb-8 leading-relaxed">
-              You've enjoyed your free chapter! To continue reading and to bookmark your favorite comics, please log in.
-            </p>
-            <button 
-              onClick={openLoginModal}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white px-8 py-4 rounded-xl font-bold transition-all shadow-[0_0_20px_rgba(16,185,129,0.4)] w-full"
-            >
-              Log In
+            <p className="text-xs text-gray-500">Keys: ← → pages, [ ] chapters. Tap left/right edge to move, middle to hide bars.</p>
+            <button onClick={report} disabled={reported} className="text-sm py-2.5 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-60">
+              {reported ? 'Thanks, reported' : 'Report a problem with this chapter'}
             </button>
-            <Link href="/" className="block mt-6 text-gray-500 hover:text-white transition-colors">
-              Return to Library
-            </Link>
+            {chapter.sourceUrl && <a href={chapter.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-500 hover:text-gray-300 underline text-center">Open on {chapter.source.name}</a>}
           </div>
         </div>
       )}

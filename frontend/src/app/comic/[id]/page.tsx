@@ -1,335 +1,224 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
+import { api, img, timeAgo, chapterLabel } from '../../lib/api';
+import { guestProgress, guestReadNumbers } from '../../lib/guest';
+
+type Source = { key: string; name: string; health: string; url: string | null; latestChapter: number | null; chapterCount: number };
+type Chapter = { id: number; number: number; title: string | null; releasedAt: string | null; createdAt: string };
+type Progress = { chapterId: number; chapterNumber: number } | null;
+
+const SOURCE_PREF = 'preferred_source';
 
 export default function ComicDetail() {
-  const params = useParams();
+  const { id } = useParams<{ id: string }>();
+  const comicId = Number(id);
+  const { user, token, isLoading: authLoading, openLoginModal } = useAuth();
+
   const [comic, setComic] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [isBookmarked, setIsBookmarked] = useState(false);
-  const [readingProgress, setReadingProgress] = useState<any>(null);
-  const { user, token, openLoginModal } = useAuth();
+  const [notFound, setNotFound] = useState(false);
+  const [source, setSource] = useState<string>('');
+  const [chapters, setChapters] = useState<Chapter[] | null>(null);
+  const [progress, setProgress] = useState<Progress>(null);
+  const [read, setRead] = useState<Set<number>>(new Set());
+  const [bookmarked, setBookmarked] = useState(false);
+  const [ascending, setAscending] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [syncing, setSyncing] = useState(false);
+
+  const loadComic = () =>
+    api(`/comics/${comicId}`)
+      .then(c => {
+        setComic(c);
+        // Keep the reader on the source they picked last time, else the best one.
+        setSource(prev => {
+          if (prev && c.sources.some((s: Source) => s.key === prev)) return prev;
+          const pref = localStorage.getItem(SOURCE_PREF);
+          return c.sources.find((s: Source) => s.key === pref)?.key || c.sources[0]?.key || '';
+        });
+      })
+      .catch(e => { if (e.status === 404) setNotFound(true); });
 
   useEffect(() => {
-    if (!params.id) return;
-    
-    fetch(`/api/comics/${params.id}`)
-      .then((res) => res.json())
-      .then((data) => {
-        setComic(data);
-        setLoading(false);
-        
-        // GHOST SYNC: Check for new chapters in the background
-        fetch(`/api/comics/${params.id}/sync`, { method: 'POST' })
-          .then(res => res.json())
-          .then(syncData => {
-            if (syncData.updated && syncData.chapters) {
-              // Update state with newly found chapters seamlessly!
-              setComic((prev: any) => ({ ...prev, chapters: syncData.chapters }));
-            }
-          })
-          .catch(err => console.error('Ghost sync failed:', err));
-      })
-      .catch((err) => {
-        console.error('Failed to fetch comic', err);
-        setLoading(false);
-      });
+    loadComic();
+    // Ghost sync: backend only hits the source if our copy is older than 30 min.
+    setSyncing(true);
+    api(`/comics/${comicId}/sync`, { method: 'POST' })
+      .then(r => { if (r.newChapters) loadComic(); })
+      .catch(() => {})
+      .finally(() => setSyncing(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comicId]);
 
-    // Check if bookmarked
+  useEffect(() => {
+    if (!source) return;
+    setChapters(null);
+    api<Chapter[]>(`/comics/${comicId}/chapters?source=${source}`).then(setChapters).catch(() => setChapters([]));
+  }, [comicId, source, comic?.latestChapter]);
+
+  useEffect(() => {
+    if (authLoading) return;
     if (user && token) {
-      fetch(`/api/bookmarks/check/${params.id}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      .then(res => res.json())
-      .then(data => setIsBookmarked(data.bookmarked))
-      .catch(console.error);
-
-      // Check reading progress
-      fetch(`/api/user/progress/${params.id}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.chapter) {
-          setReadingProgress(data);
-        }
-      })
-      .catch(console.error);
-
+      api(`/user/comics/${comicId}`, { token }).then(d => { setProgress(d.progress); setRead(new Set(d.readNumbers)); }).catch(() => {});
+      api<number[]>('/bookmarks/ids', { token }).then(ids => setBookmarked(ids.includes(comicId))).catch(() => {});
     } else {
-      setIsBookmarked(false);
-      setReadingProgress(null);
+      const g = guestProgress().find(e => e.comicId === comicId);
+      setProgress(g ? { chapterId: g.chapterId, chapterNumber: g.chapterNumber } : null);
+      setRead(new Set(guestReadNumbers(comicId)));
     }
-  }, [params.id, user, token]);
+  }, [comicId, user, token, authLoading]);
+
+  const pickSource = (key: string) => {
+    setSource(key);
+    localStorage.setItem(SOURCE_PREF, key);
+  };
 
   const toggleBookmark = async () => {
-    if (!user || !token) {
-      openLoginModal();
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/bookmarks/toggle', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ comicId: params.id })
-      });
-      const data = await res.json();
-      setIsBookmarked(data.bookmarked);
-    } catch (err) {
-      console.error('Failed to toggle bookmark', err);
-    }
+    if (!user || !token) return openLoginModal();
+    const r = await api('/bookmarks/toggle', { method: 'POST', body: { comicId }, token }).catch(() => null);
+    if (r) setBookmarked(r.bookmarked);
   };
 
-  const isRecent = (dateStr: string) => {
-    if (!dateStr || typeof dateStr !== 'string') return false;
-    const lower = dateStr.toLowerCase();
-    if (lower.includes('ago') || lower.includes('min') || lower.includes('hour') || lower.includes('today')) return true;
-    
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      const diffDays = (new Date().getTime() - d.getTime()) / (1000 * 3600 * 24);
-      return diffDays <= 3;
-    }
-    return false;
-  };
+  const shown = useMemo(() => {
+    let list = chapters || [];
+    if (filter.trim()) list = list.filter(c => String(c.number).startsWith(filter.trim()) || c.title?.toLowerCase().includes(filter.toLowerCase()));
+    return ascending ? [...list].reverse() : list;
+  }, [chapters, filter, ascending]);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#0a0a0c] flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-500"></div>
-      </div>
-    );
-  }
+  // Continue: the progress chapter on this source (matched by number), else the first chapter.
+  const first = chapters?.[chapters.length - 1];
+  const resume = progress && chapters?.find(c => c.number === progress.chapterNumber);
+  const nextUnread = progress && chapters ? [...chapters].reverse().find(c => c.number > progress.chapterNumber) : null;
 
-  if (!comic) {
+  if (notFound) {
     return (
-      <div className="min-h-screen bg-[#0a0a0c] text-white flex flex-col items-center justify-center">
+      <main className="min-h-screen flex flex-col items-center justify-center text-white">
         <h1 className="text-3xl font-bold mb-4">Comic not found</h1>
-        <Link href="/" className="text-emerald-400 hover:text-emerald-300">
-          ← Back to Library
-        </Link>
-      </div>
+        <Link href="/" className="text-emerald-400 hover:text-emerald-300">← Back to library</Link>
+      </main>
     );
   }
+  if (!comic) {
+    return <main className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-500" /></main>;
+  }
 
-  const firstChapterId = comic.chapters?.length > 0 ? comic.chapters[comic.chapters.length - 1].id : null;
+  const current = comic.sources.find((s: Source) => s.key === source);
+  const chip = 'px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border bg-white/5 border-white/10 text-gray-300';
 
   return (
-    <main className="min-h-screen bg-[#0a0a0c] text-white selection:bg-emerald-500/30 relative z-0">
-      
-      {/* Blurred Background Banner */}
-      <div className="absolute top-0 left-0 w-full h-[60vh] overflow-hidden -z-10 pointer-events-none">
-        <div 
-          className="absolute inset-0 bg-cover bg-center opacity-20 blur-[100px] scale-150"
-          style={{ backgroundImage: `url(/api/proxy?url=${encodeURIComponent(comic.coverUrl)})` }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] via-[#0a0a0c]/80 to-transparent" />
+    <main className="min-h-screen bg-[#0a0a0c] text-white relative z-0">
+      <div className="absolute top-0 left-0 w-full h-[50vh] overflow-hidden -z-10 pointer-events-none">
+        <div className="absolute inset-0 bg-cover bg-center opacity-20 blur-[80px] scale-150" style={{ backgroundImage: `url(${img(comic.coverUrl)})` }} />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] to-transparent" />
       </div>
 
-      <div className="max-w-6xl mx-auto px-6 pt-28 pb-24">
-        
-        {/* Main Details Section */}
-        <div className="flex flex-col md:flex-row gap-10 bg-[#0a0a0c]/60 backdrop-blur-xl border border-white/10 p-6 md:p-10 rounded-2xl shadow-2xl mb-12">
-          
-          {/* Cover Image */}
-          <div className="w-full md:w-[280px] shrink-0">
-            <div className="aspect-[2/3] relative rounded-xl overflow-hidden shadow-[0_0_30px_rgba(0,0,0,0.5)] ring-1 ring-white/20">
-              <img 
-                src={`/api/proxy?url=${encodeURIComponent(comic.coverUrl)}`}
-                alt={comic.title}
-                className="object-cover w-full h-full"
-              />
-            </div>
-          </div>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-28 pb-24">
+        <div className="flex flex-col md:flex-row gap-8 bg-[#0a0a0c]/60 backdrop-blur-xl border border-white/10 p-6 md:p-8 rounded-2xl mb-10">
+          <img src={img(comic.coverUrl)} alt="" className="w-48 md:w-60 aspect-[2/3] object-cover rounded-xl ring-1 ring-white/20 self-center md:self-start bg-white/5" />
 
-          {/* Info */}
-          <div className="flex flex-col flex-1 pt-2">
-            <h1 className="text-4xl md:text-5xl font-black mb-4 text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-green-500 to-teal-500 leading-tight pb-1">
-              {comic.title}
-            </h1>
-            
-            <div className="flex flex-wrap gap-4 mb-4">
-              <span className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider border flex items-center gap-2 ${
-                comic.sourceName === 'MangaDex' 
-                  ? 'bg-orange-500/10 text-orange-400 border-orange-500/30' 
-                  : 'bg-red-500/10 text-red-400 border-red-500/30'
-              }`}>
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                {comic.sourceName || 'AsuraScans'}
-              </span>
+          <div className="flex flex-col flex-1 min-w-0">
+            <h1 className="text-3xl md:text-4xl font-black mb-3 text-emerald-400 leading-tight">{comic.title}</h1>
+            {comic.altTitles?.length > 0 && <p className="text-gray-500 text-sm mb-3 line-clamp-1">{comic.altTitles.join(' · ')}</p>}
 
-              <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider">
-                {comic.chapters?.length || 0} Chapters
-              </span>
-              {comic.rating && (
-                <span className="bg-yellow-500/10 text-yellow-400 border border-yellow-500/30 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1">
-                  <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>
-                  {comic.rating}
-                </span>
-              )}
-              {comic.status && (
-                <span className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider border ${
-                  comic.status.toLowerCase() === 'ongoing' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
-                  comic.status.toLowerCase() === 'completed' ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' :
-                  'bg-orange-500/10 text-orange-400 border-orange-500/30'
-                }`}>
-                  {comic.status}
-                </span>
-              )}
-              {comic.language && (
-                <span className="bg-purple-500/10 text-purple-400 border border-purple-500/30 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider">
-                  {comic.language}
-                </span>
-              )}
-              {comic.releaseDate && (
-                <span className="bg-white/5 text-gray-300 border border-white/10 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider">
-                  {comic.releaseDate}
-                </span>
-              )}
-              {comic.type && (
-                <span className="bg-pink-500/10 text-pink-400 border border-pink-500/30 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider">
-                  {comic.type}
-                </span>
-              )}
-              {comic.demographic && (
-                <span className="bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider">
-                  {comic.demographic}
-                </span>
-              )}
+            <div className="flex flex-wrap gap-2 mb-4">
+              {comic.rating != null && <span className={`${chip} !text-yellow-400`}>★ {comic.rating.toFixed(2)}</span>}
+              {comic.status && <span className={chip}>{comic.status}</span>}
+              {comic.type && <span className={chip}>{comic.type}</span>}
+              {comic.latestChapter != null && <span className={chip}>Ch. {comic.latestChapter}</span>}
+              {comic.lastChapterAt && <span className={chip}>Updated {timeAgo(comic.lastChapterAt)}</span>}
             </div>
 
-            <div className="mb-4 flex flex-col gap-1">
-              {comic.author && (
-                <p className="text-emerald-400 font-medium text-sm tracking-wide">
-                  Story by {comic.author}
-                </p>
-              )}
-              {comic.artist && comic.artist !== comic.author && (
-                <p className="text-teal-400 font-medium text-sm tracking-wide">
-                  Art by {comic.artist}
-                </p>
-              )}
-            </div>
-
-            <p className="text-gray-300 mb-6 leading-relaxed text-lg line-clamp-6">
-              {comic.description}
-            </p>
-
-            {Array.isArray(comic.altTitles) && comic.altTitles.length > 0 && (
-              <div className="mb-8">
-                <h3 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Alternative Titles</h3>
-                <p className="text-gray-400 text-sm italic">
-                  {comic.altTitles.join(', ')}
-                </p>
-              </div>
+            {(comic.author || comic.artist) && (
+              <p className="text-sm text-gray-400 mb-3">
+                {comic.author && <>Story by <span className="text-gray-200">{comic.author}</span></>}
+                {comic.artist && comic.artist !== comic.author && <> · Art by <span className="text-gray-200">{comic.artist}</span></>}
+              </p>
             )}
-            {typeof comic.altTitles === 'string' && (
-              <div className="mb-8">
-                <h3 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Alternative Titles</h3>
-                <p className="text-gray-400 text-sm italic">
-                  {comic.altTitles}
-                </p>
+
+            {comic.description && <p className="text-gray-300 mb-4 leading-relaxed line-clamp-5">{comic.description}</p>}
+
+            {comic.genres?.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-6">
+                {comic.genres.map((g: string) => (
+                  <Link key={g} href={`/?genre=${encodeURIComponent(g)}`} className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1 rounded-full text-xs font-semibold hover:text-emerald-400 hover:border-emerald-500/50">{g}</Link>
+                ))}
               </div>
             )}
 
-            {/* Genres */}
-            {Array.isArray(comic.genres) && comic.genres.length > 0 && (
-              <div className="mt-8">
-                <h3 className="text-sm font-bold text-gray-400 mb-3 uppercase tracking-wider">Genres</h3>
-                <div className="flex flex-wrap gap-2">
-                  {comic.genres.map((genre: string) => (
-                    <span 
-                      key={genre}
-                      className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1 rounded-full text-xs font-semibold hover:bg-emerald-500/20 hover:text-emerald-400 hover:border-emerald-500/50 transition-colors cursor-default"
-                    >
-                      {genre}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-auto pt-6">
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row gap-4">
-                {comic.chapters && comic.chapters.length > 0 && (
-                  <Link 
-                    href={readingProgress ? `/comic/${comic.id}/chapter/${readingProgress.chapterId}` : `/comic/${comic.id}/chapter/${firstChapterId}`}
-                    className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-[0_0_15px_rgba(16,185,129,0.3)] flex justify-center items-center gap-2"
-                  >
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
-                    {readingProgress ? `Continue Reading...` : `Start Reading`}
-                  </Link>
-                )}
-
-                <button 
-                  onClick={toggleBookmark}
-                  className={`flex-1 font-bold py-3.5 px-6 rounded-xl transition-all flex justify-center items-center gap-2 border ${
-                    isBookmarked 
-                      ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400' 
-                      : 'bg-white/5 border-white/10 text-white hover:bg-white/10'
-                  }`}
-                >
-                  <svg className={`w-5 h-5 ${isBookmarked ? 'fill-emerald-400' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" /></svg>
-                  {isBookmarked ? 'Bookmarked' : 'Add Bookmark'}
-                </button>
-              </div>
+            <div className="mt-auto flex flex-col sm:flex-row gap-3">
+              {first && (
+                <Link href={`/comic/${comicId}/chapter/${(resume || first).id}`}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl text-center">
+                  {resume ? `Continue Ch. ${resume.number}` : 'Start reading'}
+                </Link>
+              )}
+              {nextUnread && (
+                <Link href={`/comic/${comicId}/chapter/${nextUnread.id}`} className="flex-1 bg-white/5 border border-emerald-500/40 text-emerald-300 hover:bg-white/10 font-bold py-3 px-6 rounded-xl text-center">
+                  Next: Ch. {nextUnread.number}
+                </Link>
+              )}
+              <button onClick={toggleBookmark} aria-pressed={bookmarked}
+                className={`flex-1 font-bold py-3 px-6 rounded-xl border ${bookmarked ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}>
+                {bookmarked ? '✓ Bookmarked' : '+ Bookmark'}
+              </button>
             </div>
           </div>
         </div>
 
-        {/* Chapters Section */}
-        <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
-          <span className="w-2 h-8 bg-emerald-500 rounded-full shadow-[0_0_10px_rgba(16,185,129,0.5)]"></span>
-          Chapter List
-        </h2>
-        
-        {comic.chapters && comic.chapters.length > 0 ? (
-          <div className="max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
-            <div className="flex flex-col gap-3">
-              {comic.chapters.map((chapter: any) => (
-                <Link 
-                  key={chapter.id} 
-                  href={`/comic/${comic.id}/chapter/${chapter.id}`}
-                  className="group bg-white/5 hover:bg-white/10 border border-white/5 hover:border-emerald-500/30 p-4 rounded-xl transition-all flex justify-between items-center hover:shadow-lg hover:shadow-emerald-500/10 hover:-translate-y-0.5"
-                >
-                  <div className="flex flex-col">
-                    <span className="font-medium text-gray-300 group-hover:text-emerald-400 transition-colors">
-                      {chapter.title || `Chapter ${chapter.chapterNumber}`}
+        {/* Source picker */}
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <span className="text-sm text-gray-400 mr-1">Read on:</span>
+          {comic.sources.map((s: Source) => (
+            <button key={s.key} onClick={() => pickSource(s.key)} aria-pressed={s.key === source}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-colors ${s.key === source ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-white/5 border-white/10 text-gray-300 hover:border-emerald-500/50'}`}>
+              {s.name} <span className="opacity-70">· {s.chapterCount} ch</span>
+              {s.health === 'BLOCKED' || s.health === 'BROKEN' ? <span className="ml-1 text-amber-300" title="This source has problems right now">⚠</span> : null}
+            </button>
+          ))}
+          {syncing && <span className="text-xs text-gray-500 ml-2">checking for new chapters…</span>}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <h2 className="text-2xl font-bold flex-1">Chapters</h2>
+          <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Go to chapter…" aria-label="Filter chapters"
+            className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm w-40 focus:outline-none focus:border-emerald-500" />
+          <button onClick={() => setAscending(!ascending)} className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm hover:bg-white/10">
+            {ascending ? 'Oldest first' : 'Newest first'}
+          </button>
+        </div>
+
+        {chapters === null ? (
+          <div className="h-40 rounded-xl bg-white/5 animate-pulse" />
+        ) : shown.length ? (
+          <ul className="max-h-[600px] overflow-y-auto pr-2 custom-scrollbar grid gap-2 sm:grid-cols-2">
+            {shown.map(c => {
+              const isRead = read.has(c.number);
+              const isCurrent = progress?.chapterNumber === c.number;
+              return (
+                <li key={c.id}>
+                  <Link href={`/comic/${comicId}/chapter/${c.id}`}
+                    className={`flex justify-between items-center gap-3 p-3.5 rounded-xl border transition-colors ${isCurrent ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-white/5 border-white/5 hover:border-emerald-500/30'}`}>
+                    <span className={`font-medium truncate ${isRead && !isCurrent ? 'text-gray-500' : 'text-gray-100'}`}>
+                      {chapterLabel(c)}
                     </span>
-                    {chapter.translator && (
-                      <span className="text-[10px] text-gray-500 mt-1 uppercase tracking-wider font-semibold">
-                        {chapter.translator}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {chapter.releaseDate && isRecent(chapter.releaseDate) && (
-                      <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider">
-                        Recent
-                      </span>
-                    )}
-                    <span className="text-xs font-semibold text-gray-500 group-hover:text-emerald-500 transition-colors tracking-wider whitespace-nowrap">
-                      {chapter.releaseDate || 'READ'}
+                    <span className="text-xs text-gray-500 whitespace-nowrap">
+                      {isCurrent ? <span className="text-emerald-400 font-bold">Reading</span> : timeAgo(c.releasedAt || c.createdAt)}
                     </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         ) : (
-          <div className="bg-white/5 border border-white/10 p-8 rounded-xl text-center">
-            <p className="text-gray-400 italic">No chapters available yet.</p>
-          </div>
+          <p className="bg-white/5 border border-white/10 p-8 rounded-xl text-center text-gray-400">
+            {filter ? 'No chapter matches.' : 'No chapters yet. They are being fetched; check back in a minute.'}
+          </p>
+        )}
+        {current?.url && (
+          <p className="text-xs text-gray-600 mt-4">Source: <a href={current.url} target="_blank" rel="noopener noreferrer" className="hover:text-gray-400 underline">{current.name}</a></p>
         )}
       </div>
     </main>

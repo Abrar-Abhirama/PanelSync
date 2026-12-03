@@ -1,6 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { api } from '../lib/api';
+import { guestProgress, clearGuest } from '../lib/guest';
 
 interface User {
   id: number;
@@ -11,7 +13,7 @@ interface User {
 interface AuthContextType {
   user: User | null;
   token: string | null;
-  login: (token: string, user: User) => void;
+  login: (token: string, user: User) => Promise<void>;
   logout: () => void;
   isLoading: boolean;
   isLoginModalOpen: boolean;
@@ -27,49 +29,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
 
-  useEffect(() => {
-    // Load auth from localStorage on mount
-    const storedToken = localStorage.getItem('auth_token');
-    if (storedToken) {
-      setToken(storedToken);
-      // Verify token
-      fetch('/api/auth/me', {
-        headers: {
-          'Authorization': `Bearer ${storedToken}`
-        }
-      })
-      .then(res => res.json())
-      .then(data => {
-        if (data.error) {
-          logout();
-        } else {
-          setUser(data);
-        }
-      })
-      .catch(() => logout())
-      .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const login = (newToken: string, newUser: User) => {
-    localStorage.setItem('auth_token', newToken);
-    setToken(newToken);
-    setUser(newUser);
-  };
-
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem('auth_token');
     setToken(null);
     setUser(null);
+  }, []);
+
+  useEffect(() => {
+    const stored = localStorage.getItem('auth_token');
+    if (!stored) return setIsLoading(false);
+    setToken(stored);
+    api<User>('/auth/me', { token: stored })
+      .then(setUser)
+      .catch(err => { if (err.status === 401) logout(); }) // keep the session on network errors
+      .finally(() => setIsLoading(false));
+  }, [logout]);
+
+  const login = async (newToken: string, newUser: User) => {
+    localStorage.setItem('auth_token', newToken);
+    setToken(newToken);
+    setUser(newUser);
+    // Carry over what this browser read before logging in.
+    const items = guestProgress().map(e => ({ chapterId: e.chapterId, pageNumber: e.pageNumber, readAt: e.readAt }));
+    if (items.length) {
+      await api('/user/import', { method: 'POST', body: { items }, token: newToken }).then(clearGuest).catch(() => {});
+    }
   };
 
-  const openLoginModal = () => setIsLoginModalOpen(true);
-  const closeLoginModal = () => setIsLoginModalOpen(false);
-
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isLoading, isLoginModalOpen, openLoginModal, closeLoginModal }}>
+    <AuthContext.Provider value={{
+      user, token, login, logout, isLoading, isLoginModalOpen,
+      openLoginModal: () => setIsLoginModalOpen(true),
+      closeLoginModal: () => setIsLoginModalOpen(false),
+    }}>
       {children}
     </AuthContext.Provider>
   );
@@ -77,8 +69,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (context === undefined) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 }

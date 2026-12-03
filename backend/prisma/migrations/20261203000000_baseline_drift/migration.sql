@@ -1,0 +1,27 @@
+-- Columns that were added with `prisma db push` and never got a migration.
+-- IF NOT EXISTS makes this safe on databases that already have them (the VPS) and on fresh ones.
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "password" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "User" ALTER COLUMN "password" DROP DEFAULT;
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "role" TEXT NOT NULL DEFAULT 'USER';
+
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "altTitles" TEXT[];
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "artist" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "author" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "demographic" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "genres" TEXT[];
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "language" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "rating" DOUBLE PRECISION;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "releaseDate" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "serialization" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "sourceName" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "status" TEXT;
+ALTER TABLE "Comic" ADD COLUMN IF NOT EXISTS "type" TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS "Comic_sourceId_key" ON "Comic"("sourceId");
+
+ALTER TABLE "Chapter" ADD COLUMN IF NOT EXISTS "releaseDate" TEXT;
+ALTER TABLE "Chapter" ADD COLUMN IF NOT EXISTS "sourceId" TEXT;
+ALTER TABLE "Chapter" ADD COLUMN IF NOT EXISTS "sourceUrl" TEXT;
+ALTER TABLE "Chapter" ADD COLUMN IF NOT EXISTS "translator" TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS "Chapter_sourceId_key" ON "Chapter"("sourceId");
+
+ALTER TABLE "Page" ALTER COLUMN "imageUrl" TYPE TEXT;

@@ -1,96 +1,61 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import prisma from '../prismaClient.js';
+import { signToken, requireAuth } from '../lib/auth.js';
+import { HttpError, rateLimit } from '../lib/http.js';
 
 const router = express.Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'super-secret-key-change-me';
+const limiter = rateLimit({ windowMs: 60_000, max: 10 });
+const publicUser = u => ({ id: u.id, username: u.username, role: u.role });
 
-// Register
-router.post('/register', async (req, res) => {
+export function checkUsername(username) {
+    if (typeof username !== 'string' || !/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+        throw new HttpError(400, 'Username must be 3-30 letters, numbers or _');
+    }
+}
+
+export function checkPassword(password) {
+    if (typeof password !== 'string' || password.length < 8 || password.length > 200) {
+        throw new HttpError(400, 'Password must be at least 8 characters');
+    }
+}
+
+router.post('/register', limiter, async (req, res) => {
+    const { username, password } = req.body || {};
+    checkUsername(username);
+    checkPassword(password);
     try {
-        const { username, password } = req.body;
-        
-        if (!username || !password) {
-            return res.status(400).json({ error: 'Username and password are required' });
-        }
-
-        const existingUser = await prisma.user.findUnique({ where: { username } });
-        if (existingUser) {
-            return res.status(400).json({ error: 'Username already exists' });
-        }
-
-        const hashedPassword = await bcrypt.hash(password, 10);
-
-        const user = await prisma.user.create({
-            data: {
-                username,
-                password: hashedPassword
-            }
-        });
-
-        const token = jwt.sign({ id: user.id, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '30d' });
-
-        res.json({ token, user: { id: user.id, username: user.username, role: user.role } });
-    } catch (error) {
-        console.error('Registration error:', error);
-        res.status(500).json({ error: 'Failed to register user' });
+        const user = await prisma.user.create({ data: { username, password: await bcrypt.hash(password, 10) } });
+        res.json({ token: signToken(user), user: publicUser(user) });
+    } catch (e) {
+        if (e.code === 'P2002') throw new HttpError(400, 'Username already taken');
+        throw e;
     }
 });
 
-// Login
-router.post('/login', async (req, res) => {
-    try {
-        const { username, password } = req.body;
-
-        if (!username || !password) {
-            return res.status(400).json({ error: 'Username and password are required' });
-        }
-
-        const user = await prisma.user.findUnique({ where: { username } });
-        if (!user) {
-            return res.status(401).json({ error: 'Invalid credentials' });
-        }
-
-        const isPasswordValid = await bcrypt.compare(password, user.password);
-        if (!isPasswordValid) {
-            return res.status(401).json({ error: 'Invalid credentials' });
-        }
-
-        const token = jwt.sign({ id: user.id, username: user.username, role: user.role }, JWT_SECRET, { expiresIn: '30d' });
-
-        res.json({ token, user: { id: user.id, username: user.username, role: user.role } });
-    } catch (error) {
-        console.error('Login error:', error);
-        res.status(500).json({ error: 'Failed to log in' });
-    }
+router.post('/login', limiter, async (req, res) => {
+    const { username, password } = req.body || {};
+    if (typeof username !== 'string' || typeof password !== 'string') throw new HttpError(400, 'Username and password are required');
+    const user = await prisma.user.findUnique({ where: { username } });
+    if (!user || !(await bcrypt.compare(password, user.password))) throw new HttpError(401, 'Wrong username or password');
+    res.json({ token: signToken(user), user: publicUser(user) });
 });
 
-// Get Current User (Me)
-router.get('/me', async (req, res) => {
-    try {
-        const authHeader = req.headers.authorization;
-        if (!authHeader || !authHeader.startsWith('Bearer ')) {
-            return res.status(401).json({ error: 'Unauthorized' });
-        }
+router.get('/me', requireAuth, async (req, res) => {
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user) throw new HttpError(401, 'User no longer exists');
+    res.json(publicUser(user));
+});
 
-        const token = authHeader.split(' ')[1];
-        const decoded = jwt.verify(token, JWT_SECRET);
-
-        const user = await prisma.user.findUnique({
-            where: { id: decoded.id },
-            select: { id: true, username: true, role: true, createdAt: true } // Omit password
-        });
-
-        if (!user) {
-            return res.status(404).json({ error: 'User not found' });
-        }
-
-        res.json(user);
-    } catch (error) {
-        console.error('Auth check error:', error);
-        res.status(401).json({ error: 'Invalid or expired token' });
+router.put('/password', requireAuth, limiter, async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    const user = await prisma.user.findUnique({ where: { id: req.userId } });
+    if (!user || typeof currentPassword !== 'string' || !(await bcrypt.compare(currentPassword, user.password))) {
+        throw new HttpError(400, 'Current password is wrong');
     }
+    checkPassword(newPassword);
+    await prisma.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(newPassword, 10) } });
+    res.json({ ok: true });
 });
 
 export default router;

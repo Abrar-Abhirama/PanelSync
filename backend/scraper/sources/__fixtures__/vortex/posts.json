@@ -1,0 +1,330 @@
+{
+ "posts": [
+  {
+   "id": 278,
+   "slug": "return-of-the-sword-god-rank-civil-servant",
+   "postTitle": "Return of the Sword God-Rank Civil Servant",
+   "alternativeTitles": "\uac80\uc2e0\uae09 \uacf5\ubb34\uc6d0\uc758 \ud68c\uadc0",
+   "seriesColor": "",
+   "featuredImage": "https://storage.vortexscans.org/upload/2024/12/10/013357de-cebb-446a-b6fa-711fe743bf10.webp",
+   "featuredImageCL": "",
+   "featuredLogo": "",
+   "hot": false,
+   "isNew": false,
+   "seriesStatus": "HIATUS",
+   "seriesType": "MANHWA",
+   "bannerenabled": false,
+   "banner": "",
+   "bannerHero": "",
+   "releaseDate": "",
+   "lastChapterAddedAt": "2026-12-03T14:58:56.809Z",
+   "postStatus": "PUBLIC",
+   "createdAt": "2024-10-31T17:23:02.291Z",
+   "updatedAt": "2026-06-26T13:09:59.909Z",
+   "isNovel": false,
+   "isPinned": false,
+   "chaptersOnSale": false,
+   "saleActive": false,
+   "salePercentage": 0,
+   "saleEndDate": null,
+   "genres": [
+    {
+     "id": 1,
+     "name": "Action",
+     "color": ""
+    },
+    {
+     "id": 8,
+     "name": "Fantasy",
+     "color": ""
+    },
+    {
+     "id": 13,
+     "name": "Adventure",
+     "color": ""
+    }
+   ],
+   "_count": {
+    "chapters": 97
+   },
+   "chapters": [
+    {
+     "id": 50559,
+     "number": 98,
+     "title": "",
+     "featuredImage": "",
+     "slug": "chapter-98",
+     "mangaPostId": 278,
+     "createdAt": "2026-12-03T14:58:56.798Z",
+     "updatedAt": "2026-12-03T14:58:56.798Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": null,
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    },
+    {
+     "id": 50556,
+     "number": 97,
+     "title": "",
+     "featuredImage": "",
+     "slug": "chapter-97",
+     "mangaPostId": 278,
+     "createdAt": "2026-12-03T14:45:11.278Z",
+     "updatedAt": "2026-12-03T14:45:11.278Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": null,
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    },
+    {
+     "id": 27934,
+     "number": 95,
+     "title": "",
+     "featuredImage": "",
+     "slug": "chapter-95",
+     "mangaPostId": 278,
+     "createdAt": "2026-06-11T18:12:11.246Z",
+     "updatedAt": "2026-06-16T18:12:11.246Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": null,
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    }
+   ],
+   "averageRating": 8.72
+  },
+  {
+   "id": 458,
+   "slug": "crimson-reset",
+   "postTitle": "Crimson Reset",
+   "alternativeTitles": "\ubc40\ud30c\uc774\uc5b4 \ub85c\ub4dc\ub85c \uc0ac\ub294 \ubc95 / Vampire Lord-ro Saneun Beop / \u041a\u0430\u043a \u0436\u0438\u0442\u044c \u043f\u043e\u0432\u0435\u043b\u0438\u0442\u0435\u043b\u0435\u043c \u0432\u0430\u043c\u043f\u0438\u0440\u043e\u0432 / \u6df1\u7d05\u306e\u4e3b\u306e\u5e30\u9084 / How to Live as a Vampire Lord / How to Live as the Vampire Lord",
+   "seriesColor": "",
+   "featuredImage": "https://storage.vortexscans.org/upload/series/featured/lxJf4GmfzvG3XexqIAuF8KOjIGtbS5BK/d695c8e8-0165-422d-9f97-cfee72d02e77.jpg",
+   "featuredImageCL": "",
+   "featuredLogo": "",
+   "hot": true,
+   "isNew": false,
+   "seriesStatus": "ONGOING",
+   "seriesType": "MANHWA",
+   "bannerenabled": false,
+   "banner": "",
+   "bannerHero": "",
+   "releaseDate": "",
+   "lastChapterAddedAt": "2026-12-03T14:57:04.434Z",
+   "postStatus": "PUBLIC",
+   "createdAt": "2025-11-29T19:56:38.034Z",
+   "updatedAt": "2026-10-10T22:17:23.047Z",
+   "isNovel": false,
+   "isPinned": false,
+   "chaptersOnSale": false,
+   "saleActive": false,
+   "salePercentage": 0,
+   "saleEndDate": null,
+   "genres": [
+    {
+     "id": 1,
+     "name": "Action",
+     "color": ""
+    },
+    {
+     "id": 6,
+     "name": "Martial Arts",
+     "color": ""
+    }
+   ],
+   "_count": {
+    "chapters": 72
+   },
+   "chapters": [
+    {
+     "id": 50558,
+     "number": 72,
+     "title": "",
+     "featuredImage": "",
+     "slug": "chapter-72",
+     "mangaPostId": 458,
+     "createdAt": "2026-12-03T14:57:04.409Z",
+     "updatedAt": "2026-12-03T14:57:04.409Z",
+     "unlockAt": "2026-12-07T14:57:04.409Z",
+     "price": 100,
+     "becameFreeAt": null,
+     "isPermanentlyLocked": false,
+     "isLocked": true,
+     "isPurchased": false,
+     "isAccessible": false
+    },
+    {
+     "id": 47171,
+     "number": 71,
+     "title": "",
+     "featuredImage": "",
+     "slug": "chapter-71",
+     "mangaPostId": 458,
+     "createdAt": "2026-11-26T14:42:55.502Z",
+     "updatedAt": "2026-11-30T14:42:55.502Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": "2026-11-30T14:42:55.502Z",
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    },
+    {
+     "id": 35291,
+     "number": 70,
+     "title": "",
+     "featuredImage": null,
+     "slug": "chapter-70",
+     "mangaPostId": 458,
+     "createdAt": "2026-11-19T14:17:11.352Z",
+     "updatedAt": "2026-11-26T14:42:59.861Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": "2026-11-26T14:42:59.861Z",
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    },
+    {
+     "id": 35000,
+     "number": 69,
+     "title": "",
+     "featuredImage": null,
+     "slug": "chapter-69",
+     "mangaPostId": 458,
+     "createdAt": "2026-11-12T15:05:32.575Z",
+     "updatedAt": "2026-11-19T14:17:26.534Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": "2026-11-19T14:17:26.534Z",
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    }
+   ],
+   "averageRating": 8.36
+  },
+  {
+   "id": 812,
+   "slug": "the-reincarnated-assassin-is-a-swordmaster",
+   "postTitle": "The Reincarnated Assassin is a Genius Swordsman",
+   "alternativeTitles": "\ud658\uc0dd\ud55c \uc554\uc0b4\uc790\ub294 \uac80\uc220 \ucc9c\uc7ac / Hwansaenghan Amsaljaneun Geomsul Cheonjae / El asesino que reencarn\u00f3 como un genio espadach\u00edn / L'assassin et le ma\u00eetre \u00e9p\u00e9iste / L'Assassin R\u00e9incarn\u00e9 est un G\u00e9nie de l'\u00c9p\u00e9e / The Reincarnated Assassin Is a Genius Swordsman / \u0e0a\u0e35\u0e27\u0e34\u0e15\u0e43\u0e2b\u0e21\u0e48\u0e02\u0e2d\u0e07\u0e19\u0e31\u0e01\u0e06\u0e48\u0e32\u0e04\u0e37\u0e2d\u0e08\u0e2d\u0e21\u0e14\u0e32\u0e1a\u0e2d\u0e31\u0e08\u0e09\u0e23\u0e34\u0e22\u0e30 / \u523a\u5ba2\u7684\u528d\u8853\u5929\u624d\u8f49\u751f\u9304 / \u8ee2\u751f\u3057\u305f\u6697\u6bba\u8005\u306f\u5263\u8853\u306e\u5929\u624d / \u91cd\u751f\u523a\u5ba2\u662f\u5929\u624d\u5251\u58eb",
+   "seriesColor": "",
+   "featuredImage": "https://storage.vortexscans.org/upload/series/featured/4/414cf97d-d47e-44da-8dfc-26e3e48193dd.png",
+   "featuredImageCL": "",
+   "featuredLogo": "",
+   "hot": false,
+   "isNew": false,
+   "seriesStatus": "ONGOING",
+   "seriesType": "MANHWA",
+   "bannerenabled": false,
+   "banner": "",
+   "bannerHero": "",
+   "releaseDate": "2023",
+   "lastChapterAddedAt": "2026-12-03T14:50:14.386Z",
+   "postStatus": "PUBLIC",
+   "createdAt": "2026-11-23T17:39:04.250Z",
+   "updatedAt": "2026-11-26T16:46:14.025Z",
+   "isNovel": false,
+   "isPinned": false,
+   "chaptersOnSale": false,
+   "saleActive": false,
+   "salePercentage": 0,
+   "saleEndDate": null,
+   "genres": [
+    {
+     "id": 1,
+     "name": "Action",
+     "color": ""
+    },
+    {
+     "id": 2,
+     "name": "Drama",
+     "color": ""
+    },
+    {
+     "id": 3,
+     "name": "Shounen",
+     "color": ""
+    },
+    {
+     "id": 8,
+     "name": "Fantasy",
+     "color": ""
+    }
+   ],
+   "_count": {
+    "chapters": 83
+   },
+   "chapters": [
+    {
+     "id": 50557,
+     "number": 103,
+     "title": "",
+     "featuredImage": "",
+     "slug": "chapter-103",
+     "mangaPostId": 812,
+     "createdAt": "2026-12-03T14:50:14.378Z",
+     "updatedAt": "2026-12-03T14:50:14.378Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": null,
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    },
+    {
+     "id": 47165,
+     "number": 102,
+     "title": "",
+     "featuredImage": "",
+     "slug": "chapter-102",
+     "mangaPostId": 812,
+     "createdAt": "2026-11-26T14:17:04.013Z",
+     "updatedAt": "2026-11-26T14:17:04.013Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": null,
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    },
+    {
+     "id": 46094,
+     "number": 82,
+     "title": "",
+     "featuredImage": "https://storage.vortexscans.org/upload/misc/cmgwxmqgh0000mj0p26cruyru/e6292760-93c4-4316-9fb1-ca27d7173794.jpg",
+     "slug": "chapter-82",
+     "mangaPostId": 812,
+     "createdAt": "2026-11-23T18:06:47.225Z",
+     "updatedAt": "2026-11-23T18:06:47.225Z",
+     "unlockAt": null,
+     "price": 0,
+     "becameFreeAt": null,
+     "isPermanentlyLocked": false,
+     "isLocked": false,
+     "isPurchased": false,
+     "isAccessible": true
+    }
+   ],
+   "averageRating": 10
+  }
+ ],
+ "novelPosts": [],
+ "totalCount": 603,
+ "novelTotalCount": 13
+}
