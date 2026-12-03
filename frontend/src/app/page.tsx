@@ -4,8 +4,8 @@ import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from './contexts/AuthContext';
-import { api, img, timeAgo, type ComicCard as Comic, type SourceRef } from './lib/api';
-import { guestProgress } from './lib/guest';
+import { api, img, timeAgo, type ComicCard as Comic, type SourceRef, type RecentRead, type Page, errorMessage } from './lib/api';
+import { useGuest } from './lib/guest';
 import ComicCard from './components/ComicCard';
 
 type Recent = { comicId: number; chapterId: number; chapterNumber: number; chapterTitle: string | null; updatedAt: string; title: string; coverUrl: string | null };
@@ -16,19 +16,20 @@ const TYPES = ['Manhwa', 'Manga', 'Manhua'];
 const select = 'bg-[#1a1a24] border border-white/10 text-white text-sm rounded-lg p-2.5 outline-none cursor-pointer hover:border-emerald-500/50 focus:border-emerald-500';
 
 function ContinueReading() {
-  const { user, token, isLoading } = useAuth();
-  const [items, setItems] = useState<Recent[]>([]);
+  const { user, token } = useAuth();
+  const guest = useGuest();
+  const [server, setServer] = useState<Recent[]>([]);
 
   useEffect(() => {
-    if (isLoading) return;
-    if (user && token) {
-      api<any[]>('/user/recent?limit=15', { token })
-        .then(rows => setItems(rows.map(r => ({ ...r, comicId: r.comic.id, title: r.comic.title, coverUrl: r.comic.coverUrl }))))
-        .catch(() => setItems([]));
-    } else {
-      setItems(guestProgress().slice(0, 15).map(e => ({ ...e, updatedAt: e.readAt, title: e.comic.title, coverUrl: e.comic.coverUrl })));
-    }
-  }, [user, token, isLoading]);
+    if (!token) return;
+    api<RecentRead[]>('/user/recent?limit=15', { token })
+      .then(rows => setServer(rows.map(r => ({ ...r, comicId: r.comic.id, title: r.comic.title, coverUrl: r.comic.coverUrl }))))
+      .catch(() => {});
+  }, [token]);
+
+  const items: Recent[] = user
+    ? server
+    : guest.progress.slice(0, 15).map(e => ({ ...e, updatedAt: e.readAt, title: e.comic.title, coverUrl: e.comic.coverUrl }));
 
   if (!items.length) return null;
   return (
@@ -54,6 +55,20 @@ function ContinueReading() {
   );
 }
 
+function Trending() {
+  const [items, setItems] = useState<Comic[]>([]);
+  useEffect(() => { api<Comic[]>('/comics/trending?limit=12').then(setItems).catch(() => {}); }, []);
+  if (!items.length) return null;
+  return (
+    <section className="mb-12">
+      <h2 className="text-2xl font-bold text-white mb-4">Trending this week</h2>
+      <div className="flex overflow-x-auto gap-4 pb-4 snap-x custom-scrollbar-x">
+        {items.map(c => <div key={c.id} className="snap-start shrink-0 w-36"><ComicCard comic={c} /></div>)}
+      </div>
+    </section>
+  );
+}
+
 function Library() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -66,23 +81,22 @@ function Library() {
   const selectedSources = (searchParams.get('source') || '').split(',').filter(Boolean);
 
   const [sources, setSources] = useState<SourceRef[]>([]);
-  const [comics, setComics] = useState<Comic[]>([]);
-  const [meta, setMeta] = useState<{ total: number; totalPages: number } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const query = searchParams.toString();
+  const [result, setResult] = useState<{ query: string; page?: Page<Comic>; error?: string } | null>(null);
+  const loading = result?.query !== query;
+  const comics = result?.page?.data || [];
+  const meta = result?.page?.meta || null;
+  const error = result?.error || '';
 
   useEffect(() => { api<SourceRef[]>('/sources').then(setSources).catch(() => {}); }, []);
 
   useEffect(() => {
-    setLoading(true);
-    setError('');
-    const params = new URLSearchParams(searchParams.toString());
+    const params = new URLSearchParams(query);
     params.set('limit', '24');
-    api<{ data: Comic[]; meta: any }>(`/comics?${params}`)
-      .then(d => { setComics(d.data); setMeta(d.meta); })
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [searchParams]);
+    api<Page<Comic>>(`/comics?${params}`)
+      .then(page => setResult({ query, page }))
+      .catch(e => setResult({ query, error: errorMessage(e) }));
+  }, [query]);
 
   const setParam = (key: string, value: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -99,13 +113,13 @@ function Library() {
 
   return (
     <>
-      {!q && !genre && page === 1 && <ContinueReading />}
+      {!q && !genre && page === 1 && <><ContinueReading /><Trending /></>}
 
       <div className="mb-6 flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
             <h1 className="text-3xl font-bold text-white">{heading}</h1>
-            {meta && <p className="text-gray-400 text-sm mt-1">{meta.total.toLocaleString()} comics from {sources.length} sources</p>}
+            {meta && <p className="text-gray-400 text-sm mt-1">{meta.total.toLocaleString()} comics</p>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
@@ -135,7 +149,7 @@ function Library() {
         </div>
       </div>
 
-      {error ? (
+      {error && !loading ? (
         <p className="text-center py-20 text-red-400">{error}</p>
       ) : loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">

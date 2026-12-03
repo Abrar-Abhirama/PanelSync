@@ -6,7 +6,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
@@ -19,6 +19,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status})`);
   return data as T;
 }
+
+export const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Images always go through our proxy (adds the Referer the source CDN wants). */
 export const img = (url?: string | null) => (url ? `/api/proxy?url=${encodeURIComponent(url)}` : '');
@@ -35,6 +37,11 @@ export function timeAgo(date?: string | null) {
 export const chapterLabel = (c: { number: number; title?: string | null }) => c.title || `Chapter ${c.number}`;
 
 export type SourceRef = { key: string; name: string };
+export type RecentRead = {
+  chapterId: number; chapterNumber: number; pageNumber: number; updatedAt: string; chapterTitle: string | null;
+  comic: { id: number; title: string; coverUrl: string | null; latestChapter: number | null };
+};
+export type Page<T> = { data: T[]; meta: { total: number; page: number; limit: number; totalPages: number } };
 export type ComicCard = {
   id: number;
   title: string;

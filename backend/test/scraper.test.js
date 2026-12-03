@@ -6,6 +6,7 @@ import { normalizeTitle, matchKeys, parseDate } from '../scraper/match.js';
 import { validateListing, validateComic, validatePages } from '../scraper/validate.js';
 import { adapterForImage } from '../scraper/registry.js';
 import vortex from '../scraper/sources/vortex.js';
+import mangadex from '../scraper/sources/mangadex.js';
 import { parseBrowse } from '../scraper/sources/asura.js';
 import { fixture, fakeNetwork } from './helpers.js';
 
@@ -64,6 +65,30 @@ test('vortex adapter maps the API and skips paid chapters', async () => {
     const pages = validatePages(await vortex.getPages({ sourceComicId: '278', sourceChapterId: '50556' }));
     assert.equal(pages.length, 3);
     assert.ok(pages[0].startsWith('https://storage.vortexscans.org/'));
+});
+
+test('mangadex adapter maps the API, one chapter per number, temporary page urls', async () => {
+    const id = 'dc07afaa-643a-4bf4-a9d0-b21ecc101736';
+    fakeNetwork([
+        ['/manga?limit', ok(fixture('mangadex', 'list.json'))],
+        [`/statistics/manga/${id}`, ok(fixture('mangadex', 'stats.json'))],
+        [`/manga/${id}/feed`, ok(fixture('mangadex', 'feed.json'))],
+        [`/manga/${id}?`, ok(fixture('mangadex', 'manga.json'))],
+        ['/at-home/server/', ok(fixture('mangadex', 'athome.json'))],
+    ]);
+    const list = validateListing(await mangadex.browse(1));
+    assert.equal(list[0].sourceComicId, id);
+    assert.ok(list[0].coverUrl.startsWith(`https://uploads.mangadex.org/covers/${id}/`));
+
+    const comic = validateComic(await mangadex.getComic(id));
+    assert.equal(comic.title, 'I Met the Male Lead in Prison');
+    assert.deepEqual(comic.chapters.map(c => c.number), [14, 13, 12, 11]);
+    assert.ok(comic.author);
+
+    const pages = validatePages(await mangadex.getPages({ sourceChapterId: comic.chapters[0].sourceChapterId }));
+    assert.equal(pages.length, 3);
+    assert.ok(adapterForImage(pages[0]), 'at-home image host must pass the proxy allowlist');
+    assert.equal(mangadex.pagesExpire, true);
 });
 
 test('validation turns broken scraper output into PARSE errors', () => {

@@ -3,36 +3,37 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '../contexts/AuthContext';
-import { api, img, timeAgo } from '../lib/api';
-import { guestProgress, clearGuest } from '../lib/guest';
+import { api, img, timeAgo, errorMessage, type RecentRead } from '../lib/api';
+import { useGuest, clearGuest } from '../lib/guest';
 
 type Row = { comicId: number; chapterId: number; chapterNumber: number; pageNumber: number; when: string; title: string; coverUrl: string | null; latestChapter?: number | null };
 
 export default function HistoryPage() {
   const { user, token, isLoading } = useAuth();
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const guest = useGuest();
+  const [server, setServer] = useState<Row[] | null>(null);
 
   useEffect(() => {
-    if (isLoading) return;
-    if (user && token) {
-      api<any[]>('/user/recent?limit=100', { token })
-        .then(data => setRows(data.map(r => ({ ...r, comicId: r.comic.id, title: r.comic.title, coverUrl: r.comic.coverUrl, latestChapter: r.comic.latestChapter, when: r.updatedAt }))))
-        .catch(() => setRows([]));
-    } else {
-      setRows(guestProgress().map(e => ({ ...e, when: e.readAt, title: e.comic.title, coverUrl: e.comic.coverUrl })));
-    }
-  }, [user, token, isLoading]);
+    if (!token) return;
+    api<RecentRead[]>('/user/recent?limit=100', { token })
+      .then(data => setServer(data.map(r => ({ ...r, comicId: r.comic.id, title: r.comic.title, coverUrl: r.comic.coverUrl, latestChapter: r.comic.latestChapter, when: r.updatedAt }))))
+      .catch(() => setServer([]));
+  }, [token]);
+
+  const rows: Row[] | null = isLoading ? null
+    : user ? server
+    : guest.progress.map(e => ({ ...e, when: e.readAt, title: e.comic.title, coverUrl: e.comic.coverUrl }));
 
   const clear = async () => {
     if (!window.confirm('Delete your whole reading history? This cannot be undone.')) return;
     if (token) {
       try {
         await api('/user/history', { method: 'DELETE', token });
-      } catch (e: any) {
-        return alert(e.message);
+      } catch (e) {
+        return alert(errorMessage(e));
       }
+      setServer([]);
     } else clearGuest();
-    setRows([]);
   };
 
   return (

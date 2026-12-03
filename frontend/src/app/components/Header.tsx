@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 
 import { useAuth } from '../contexts/AuthContext';
+import { api } from '../lib/api';
 
 export default function Header() {
   const [isVisible, setIsVisible] = useState(true);
@@ -13,7 +14,8 @@ export default function Header() {
   const [isTyping, setIsTyping] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { user, logout, openLoginModal } = useAuth();
+  const { user, token, logout, openLoginModal } = useAuth();
+  const [newCount, setNewCount] = useState(0);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -46,6 +48,15 @@ export default function Header() {
       })
       .catch(console.error);
   }, []);
+
+  // In-app notification: bookmarked comics with unread chapters. Re-checked on every navigation.
+  useEffect(() => {
+    if (!token) return;
+    api<{ count: number }>('/bookmarks/new-count', { token }).then(r => setNewCount(r.count)).catch(() => {});
+  }, [token, pathname]);
+  const badge = token && newCount > 0 && (
+    <span className="ml-1.5 bg-emerald-500 text-black text-[10px] font-black rounded-full px-1.5 py-0.5" aria-label={`${newCount} with new chapters`}>{newCount}</span>
+  );
 
   // Instant Live Search with Debounce
   useEffect(() => {
@@ -189,9 +200,10 @@ export default function Header() {
             {/* Desktop Nav */}
             <nav className="hidden md:flex items-center space-x-6 order-2 md:order-3">
               <Link href="/" className="text-gray-300 hover:text-emerald-400 font-medium transition-colors">Library</Link>
+              <Link href="/sources" className="text-gray-300 hover:text-emerald-400 font-medium transition-colors">Sources</Link>
               {user && (
                 <>
-                  <Link href="/bookmarks" className="text-gray-300 hover:text-emerald-400 font-medium transition-colors">Bookmarks</Link>
+                  <Link href={newCount ? '/bookmarks?new=1' : '/bookmarks'} className="text-gray-300 hover:text-emerald-400 font-medium transition-colors">Bookmarks{badge}</Link>
                   <Link href="/history" className="text-gray-300 hover:text-emerald-400 font-medium transition-colors">History</Link>
                   {user.role === 'ADMIN' && (
                     <Link href="/admin" className="text-emerald-500 hover:text-emerald-400 font-bold transition-colors">Admin Panel</Link>
@@ -217,10 +229,11 @@ export default function Header() {
       {isMobileMenuOpen && (
         <div className="md:hidden bg-[#0a0a0c]/95 backdrop-blur-xl border-t border-white/5 py-4 px-4 flex flex-col gap-4 shadow-xl absolute w-full left-0 top-full">
           <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-300 font-medium hover:text-emerald-400">Library</Link>
+          <Link href="/sources" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-300 font-medium hover:text-emerald-400">Sources</Link>
           
           {user ? (
             <>
-              <Link href="/bookmarks" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-300 font-medium hover:text-emerald-400">Bookmarks</Link>
+              <Link href={newCount ? '/bookmarks?new=1' : '/bookmarks'} onClick={() => setIsMobileMenuOpen(false)} className="text-gray-300 font-medium hover:text-emerald-400">Bookmarks{badge}</Link>
               <Link href="/history" onClick={() => setIsMobileMenuOpen(false)} className="text-gray-300 font-medium hover:text-emerald-400">History</Link>
               {user.role === 'ADMIN' && (
                 <Link href="/admin" onClick={() => setIsMobileMenuOpen(false)} className="text-emerald-500 font-bold hover:text-emerald-400">Admin Panel</Link>

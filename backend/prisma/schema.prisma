@@ -11,6 +11,7 @@ model User {
   username        String            @unique
   password        String
   role            String            @default("USER") // USER | ADMIN
+  sourceOrder     String[] // preferred source keys, first = default when opening a comic
   createdAt       DateTime          @default(now())
   readingProgress ReadingProgress[]
   bookmarks       Bookmark[]

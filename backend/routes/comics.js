@@ -30,7 +30,11 @@ router.get('/', async (req, res) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
 
     const where = { latestChapter: { not: null } }; // hide entries the worker has not filled yet
-    if (q) where.OR = [{ title: { contains: q, mode: 'insensitive' } }, { matchKeys: { has: normalizeTitle(q) } }];
+    let ranked = null;
+    if (q) {
+        ranked = await searchIds(q);
+        where.id = { in: ranked };
+    }
     const genres = list(req.query.genre);
     if (genres.length) where.genres = { hasEvery: genres };
     const sources = list(req.query.source);
@@ -38,11 +42,55 @@ router.get('/', async (req, res) => {
     if (typeof req.query.status === 'string' && req.query.status) where.status = { equals: req.query.status, mode: 'insensitive' };
     if (typeof req.query.type === 'string' && req.query.type) where.type = { equals: req.query.type, mode: 'insensitive' };
 
-    const [rows, total] = await Promise.all([
-        prisma.comic.findMany({ where, orderBy: sort, skip: (page - 1) * limit, take: limit, select: comicCard }),
-        prisma.comic.count({ where }),
-    ]);
+    let rows, total;
+    if (ranked && !req.query.sort) {
+        // Search without an explicit sort: best match first (the candidate list is capped, so sort in memory).
+        const all = await prisma.comic.findMany({ where, select: comicCard });
+        const rank = new Map(ranked.map((id, i) => [id, i]));
+        all.sort((a, b) => rank.get(a.id) - rank.get(b.id));
+        total = all.length;
+        rows = all.slice((page - 1) * limit, page * limit);
+    } else {
+        [rows, total] = await Promise.all([
+            prisma.comic.findMany({ where, orderBy: sort, skip: (page - 1) * limit, take: limit, select: comicCard }),
+            prisma.comic.count({ where }),
+        ]);
+    }
     res.json({ data: rows.map(flattenSources), meta: { total, page, limit, totalPages: Math.ceil(total / limit) } });
+});
+
+/** Ids of comics matching q, best first: substring, alt titles, then typo-tolerant trigram similarity.
+ *  shortcut: word_similarity() as a function scans the table (fine for tens of thousands of comics);
+ *  switch to the indexed `<%` operator with pg_trgm.word_similarity_threshold if search gets slow. */
+export async function searchIds(q) {
+    const like = `%${q.toLowerCase().replace(/[\\%_]/g, c => `\\${c}`)}%`;
+    const key = normalizeTitle(q);
+    const rows = await prisma.$queryRaw`
+        SELECT id FROM "Comic"
+        WHERE lower(title) LIKE ${like}
+           OR lower(array_to_string("altTitles", ' ')) LIKE ${like}
+           OR ${key} = ANY("matchKeys")
+           OR word_similarity(${q.toLowerCase()}, lower(title)) > 0.45
+        ORDER BY (lower(title) LIKE ${like}) DESC, word_similarity(${q.toLowerCase()}, lower(title)) DESC, id DESC
+        LIMIT 200`;
+    return rows.map(r => r.id);
+}
+
+// Most read in the last 7 days (falls back to most bookmarked when nobody read anything yet).
+router.get('/trending', async (req, res) => {
+    const limit = clampInt(req.query.limit, 12, 1, 30);
+    const rows = await prisma.$queryRaw`
+        SELECT "comicId" AS id, count(DISTINCT "userId") AS readers FROM "ReadingHistory"
+        WHERE "readAt" > now() - interval '7 days'
+        GROUP BY "comicId" ORDER BY readers DESC LIMIT ${limit}`;
+    const ids = rows.map(r => r.id);
+    const read = await prisma.comic.findMany({ where: { id: { in: ids } }, select: comicCard });
+    read.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    // Top up with the most bookmarked comics while there is little reading data.
+    const fill = read.length < limit
+        ? await prisma.comic.findMany({ where: { latestChapter: { not: null }, id: { notIn: ids } }, orderBy: SORTS.popular, take: limit - read.length, select: comicCard })
+        : [];
+    res.json([...read, ...fill].map(flattenSources));
 });
 
 router.get('/genres', async (_req, res) => {

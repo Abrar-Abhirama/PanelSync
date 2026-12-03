@@ -4,11 +4,19 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
-import { api, timeAgo } from '../lib/api';
+import { api, timeAgo, errorMessage } from '../lib/api';
 
 type Run = { id: number; kind: string; status: string; startedAt: string; finishedAt: string | null; itemsSeen: number; itemsNew: number; errorType: string | null; error: string | null };
 type Source = { id: number; key: string; name: string; enabled: boolean; priority: number; health: string; lastOkAt: string | null; lastError: string | null; blockedUntil: string | null; syncRequestedAt: string | null; comics: number; pending: number; runs: Run[] };
 type User = { id: number; username: string; role: string; createdAt: string };
+type Report = {
+  id: number; reason: string; createdAt: string; user: { username: string } | null;
+  chapter: { id: number; number: number; sourceComic: { comicId: number; title: string; source: { name: string } } };
+};
+type ComicRow = { id: number; title: string; sources: { id: number; title: string; source: SourceRefName }[] };
+type SourceRefName = { key: string; name: string };
+type Call = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
+type Act = (fn: () => Promise<unknown>, ok?: string) => void;
 
 const HEALTH: Record<string, string> = { OK: 'text-emerald-400', BLOCKED: 'text-amber-400', BROKEN: 'text-red-400', UNKNOWN: 'text-gray-400' };
 const card = 'bg-white/5 border border-white/10 rounded-2xl p-5';
@@ -20,15 +28,15 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [stats, setStats] = useState<Record<string, number> | null>(null);
   const [sources, setSources] = useState<Source[]>([]);
-  const [reports, setReports] = useState<any[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [msg, setMsg] = useState('');
 
   const call = useCallback(<T,>(path: string, method = 'GET', body?: unknown) => api<T>(`/admin${path}`, { method, body, token }), [token]);
   const refresh = useCallback(() => {
-    call<any>('/stats').then(setStats).catch(() => {});
+    call<Record<string, number>>('/stats').then(setStats).catch(() => {});
     call<Source[]>('/sources').then(setSources).catch(() => {});
-    call<any[]>('/reports').then(setReports).catch(() => {});
+    call<Report[]>('/reports').then(setReports).catch(() => {});
     call<User[]>('/users').then(setUsers).catch(() => {});
   }, [call]);
 
@@ -40,13 +48,13 @@ export default function AdminDashboard() {
     return () => clearInterval(t);
   }, [user, isLoading, router, refresh, call]);
 
-  const act = async (fn: () => Promise<any>, ok?: string) => {
+  const act: Act = async (fn, ok) => {
     try {
-      const r = await fn();
+      const r = (await fn()) as { message?: string } | undefined;
       setMsg(ok || r?.message || 'Done');
       refresh();
-    } catch (e: any) {
-      setMsg(e.message);
+    } catch (e) {
+      setMsg(errorMessage(e));
     }
   };
 
@@ -140,14 +148,14 @@ export default function AdminDashboard() {
 }
 
 /** Fix wrong cross-source matching: merge two comics, or split a source out of a comic. */
-function MergeTool({ call, onDone }: { call: <T>(p: string, m?: string, b?: unknown) => Promise<T>; onDone: (m: string) => void }) {
+function MergeTool({ call, onDone }: { call: Call; onDone: (m: string) => void }) {
   const [q, setQ] = useState('');
-  const [results, setResults] = useState<any[]>([]);
+  const [results, setResults] = useState<ComicRow[]>([]);
   const [from, setFrom] = useState<number | null>(null);
 
   const search = useCallback(() => {
     if (q.trim().length < 2) return setResults([]);
-    call<any[]>(`/comics?q=${encodeURIComponent(q)}`).then(setResults).catch(() => {});
+    call<ComicRow[]>(`/comics?q=${encodeURIComponent(q)}`).then(setResults).catch(() => {});
   }, [q, call]);
 
   useEffect(() => {
@@ -155,7 +163,7 @@ function MergeTool({ call, onDone }: { call: <T>(p: string, m?: string, b?: unkn
     return () => clearTimeout(t);
   }, [search]);
 
-  const run = (p: Promise<any>, m: string) => p.then(() => { onDone(m); setFrom(null); search(); }).catch(e => onDone(e.message));
+  const run = (p: Promise<unknown>, m: string) => p.then(() => { onDone(m); setFrom(null); search(); }).catch(e => onDone(errorMessage(e)));
 
   return (
     <section>
@@ -167,7 +175,7 @@ function MergeTool({ call, onDone }: { call: <T>(p: string, m?: string, b?: unkn
           <li key={c.id} className={`${card} !p-3 flex flex-wrap items-center gap-3 ${from === c.id ? 'ring-2 ring-emerald-500' : ''}`}>
             <span className="text-gray-500 text-xs">#{c.id}</span>
             <span className="font-semibold">{c.title}</span>
-            {c.sources.map((s: any) => (
+            {c.sources.map(s => (
               <span key={s.id} className="text-xs bg-white/10 rounded px-2 py-0.5 flex items-center gap-1">
                 {s.source.name}
                 {c.sources.length > 1 && <button className="text-red-300 hover:text-red-200" title="Split this source into its own comic"
@@ -190,7 +198,7 @@ function MergeTool({ call, onDone }: { call: <T>(p: string, m?: string, b?: unkn
   );
 }
 
-function UsersPanel({ users, me, call, act }: { users: User[]; me: number; call: <T>(p: string, m?: string, b?: unknown) => Promise<T>; act: (fn: () => Promise<any>, ok?: string) => void }) {
+function UsersPanel({ users, me, call, act }: { users: User[]; me: number; call: Call; act: Act }) {
   const [form, setForm] = useState({ username: '', password: '', role: 'USER' });
 
   return (

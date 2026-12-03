@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { api } from '../lib/api';
+import { api, errorMessage } from '../lib/api';
 
 export default function LoginModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -19,11 +19,11 @@ export default function LoginModal({ isOpen, onClose }: { isOpen: boolean; onClo
     setError('');
     setLoading(true);
     try {
-      const data = await api(`/auth/${mode}`, { method: 'POST', body: { username, password } });
+      const data = await api<{ token: string; user: { id: number; username: string; role: string } }>(`/auth/${mode}`, { method: 'POST', body: { username, password } });
       await login(data.token, data.user);
       onClose();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }

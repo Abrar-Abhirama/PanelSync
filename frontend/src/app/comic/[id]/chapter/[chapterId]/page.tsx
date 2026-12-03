@@ -44,10 +44,16 @@ function PageImage({ src, n, eager }: { src: string; n: number; eager: boolean }
   );
 }
 
+// Settings saved in this browser; read once when the reader mounts (never during server render).
+const pref = (key: string, fallback: string) => (typeof window === 'undefined' ? fallback : localStorage.getItem(key) || fallback);
+
+// Keyed by chapter so moving to another chapter starts with fresh state.
 export default function ChapterReadingPage() {
   const params = useParams<{ id: string; chapterId: string }>();
-  const comicId = Number(params.id);
-  const chapterId = Number(params.chapterId);
+  return <Reader key={params.chapterId} comicId={Number(params.id)} chapterId={Number(params.chapterId)} />;
+}
+
+function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) {
   const router = useRouter();
   const { user, token, isLoading: authLoading } = useAuth();
 
@@ -57,27 +63,19 @@ export default function ChapterReadingPage() {
   const [showList, setShowList] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showUI, setShowUI] = useState(true);
-  const [mode, setMode] = useState<Mode>('long_strip');
-  const [width, setWidth] = useState('max-w-[720px]');
+  const [mode, setMode] = useState<Mode>(() => pref('reader_mode', 'long_strip') as Mode);
+  const [direction, setDirection] = useState<'ltr' | 'rtl'>(() => (pref('reader_direction', 'ltr') === 'rtl' ? 'rtl' : 'ltr')); // rtl = manga order, single page only
+  const [width, setWidth] = useState(() => pref('reader_image_width', 'max-w-[720px]'));
   const [page, setPage] = useState(0); // 0-based index of the page in view
   const [reported, setReported] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setMode((localStorage.getItem('reader_mode') as Mode) || 'long_strip');
-    setWidth(localStorage.getItem('reader_image_width') || 'max-w-[720px]');
-  }, []);
-
-  useEffect(() => {
-    setChapter(null);
-    setError('');
-    setPage(0);
-    setReported(false);
     window.scrollTo(0, 0);
     api<Chapter>(`/chapters/${chapterId}`)
       .then(ch => {
         setChapter(ch);
-        api(`/comics/${comicId}/chapters?source=${ch.source.key}`).then(setAllChapters).catch(() => {});
+        api<{ id: number; number: number; title: string | null }[]>(`/comics/${comicId}/chapters?source=${ch.source.key}`).then(setAllChapters).catch(() => {});
       })
       .catch(e => setError(e.status === 404 ? 'Chapter not found' : e.message));
   }, [chapterId, comicId]);
@@ -132,20 +130,26 @@ export default function ChapterReadingPage() {
     } else window.scrollBy({ top: -window.innerHeight * 0.8, behavior: 'smooth' });
   }, [chapter, mode, page, goChapter]);
 
+  // Right-to-left: the left side of the screen moves forward, like a printed manga.
+  const rtl = mode === 'single_page' && direction === 'rtl';
+  const onLeft = rtl ? forward : back;
+  const onRight = rtl ? back : forward;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'ArrowRight' || e.key === 'd') forward();
-      else if (e.key === 'ArrowLeft' || e.key === 'a') back();
+      if (e.key === 'ArrowRight' || e.key === 'd') onRight();
+      else if (e.key === 'ArrowLeft' || e.key === 'a') onLeft();
       else if (e.key === ']') goChapter(chapter?.nextChapterId ?? null);
       else if (e.key === '[') goChapter(chapter?.prevChapterId ?? null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [forward, back, goChapter, chapter]);
+  }, [onLeft, onRight, goChapter, chapter]);
 
   const changeMode = (m: Mode) => { setMode(m); setPage(0); localStorage.setItem('reader_mode', m); };
   const changeWidth = (w: string) => { setWidth(w); localStorage.setItem('reader_image_width', w); };
+  const changeDirection = (d: 'ltr' | 'rtl') => { setDirection(d); localStorage.setItem('reader_direction', d); };
 
   const report = async () => {
     const reason = window.prompt('What is wrong with this chapter? (missing pages, wrong chapter, broken images…)');
@@ -173,9 +177,9 @@ export default function ChapterReadingPage() {
     <main className="min-h-screen bg-[#050505] text-white relative">
       {/* Tap zones: left = back, middle = toggle UI, right = forward */}
       <div className="fixed inset-0 z-30 flex" aria-hidden="true">
-        <div className="w-[30%] h-full" onClick={back} />
+        <div className="w-[30%] h-full" onClick={onLeft} />
         <div className="w-[40%] h-full" onClick={() => setShowUI(v => !v)} />
-        <div className="w-[30%] h-full" onClick={forward} />
+        <div className="w-[30%] h-full" onClick={onRight} />
       </div>
 
       <div className={`pt-20 pb-28 flex flex-col items-center mx-auto bg-black min-h-screen ${width}`}>
@@ -277,6 +281,15 @@ export default function ChapterReadingPage() {
                 <button onClick={() => changeMode('single_page')} className={opt(mode === 'single_page')}>Single page</button>
               </div>
             </div>
+            {mode === 'single_page' && (
+              <div>
+                <p className="text-xs font-bold text-gray-400 mb-2 uppercase">Page direction</p>
+                <div className="flex gap-2">
+                  <button onClick={() => changeDirection('ltr')} className={opt(direction === 'ltr')}>Left → right</button>
+                  <button onClick={() => changeDirection('rtl')} className={opt(direction === 'rtl')}>Right → left (manga)</button>
+                </div>
+              </div>
+            )}
             <div>
               <p className="text-xs font-bold text-gray-400 mb-2 uppercase">Image width</p>
               <div className="flex gap-2">

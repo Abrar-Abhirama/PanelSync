@@ -38,6 +38,16 @@ router.get('/', async (req, res) => {
     }));
 });
 
+// For the header badge: bookmarked comics with chapters past the user's progress.
+router.get('/new-count', async (req, res) => {
+    const [{ count }] = await prisma.$queryRaw`
+        SELECT count(*)::int AS count FROM "Bookmark" b
+        JOIN "Comic" c ON c.id = b."comicId"
+        JOIN "ReadingProgress" p ON p."userId" = b."userId" AND p."comicId" = b."comicId"
+        WHERE b."userId" = ${req.userId} AND c."latestChapter" > p."chapterNumber"`;
+    res.json({ count });
+});
+
 router.get('/ids', async (req, res) => {
     const rows = await prisma.bookmark.findMany({ where: { userId: req.userId }, select: { comicId: true } });
     res.json(rows.map(r => r.comicId));

@@ -37,6 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const stored = localStorage.getItem('auth_token');
+    // localStorage only exists after mount, so this one synchronous update is intended.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!stored) return setIsLoading(false);
     setToken(stored);
     api<User>('/auth/me', { token: stored })

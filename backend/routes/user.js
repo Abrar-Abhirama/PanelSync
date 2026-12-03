@@ -79,6 +79,20 @@ router.get('/comics/:comicId', async (req, res) => {
     res.json({ progress, readNumbers: [...new Set(read.map(r => r.chapter.number))] });
 });
 
+router.get('/settings', async (req, res) => {
+    const u = await prisma.user.findUnique({ where: { id: req.userId }, select: { sourceOrder: true } });
+    res.json({ sourceOrder: u?.sourceOrder || [] });
+});
+
+router.put('/settings', async (req, res) => {
+    const wanted = Array.isArray(req.body?.sourceOrder) ? req.body.sourceOrder.filter(k => typeof k === 'string').slice(0, 20) : null;
+    if (!wanted) throw new HttpError(400, 'sourceOrder must be a list of source keys');
+    const known = new Set((await prisma.source.findMany({ select: { key: true } })).map(s => s.key));
+    const sourceOrder = [...new Set(wanted)].filter(k => known.has(k));
+    await prisma.user.update({ where: { id: req.userId }, data: { sourceOrder } });
+    res.json({ sourceOrder });
+});
+
 router.delete('/history', async (req, res) => {
     await prisma.$transaction([
         prisma.readingProgress.deleteMany({ where: { userId: req.userId } }),

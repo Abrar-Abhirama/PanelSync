@@ -31,6 +31,7 @@ router.get('/:id', async (req, res) => {
     ]);
 
     let pages = [], pageError = null;
+    if (req.query.pages === '0') return res.json({ id: ch.id, number: ch.number, title: ch.title, comic: sc.comic }); // metadata only, no scraping
     try {
         pages = (await getChapterPages(id)) || [];
     } catch (e) {

@@ -96,3 +96,12 @@ test('a block puts the source on cooldown and stops further fetches', { skip }, 
         await prisma.source.update({ where: { key: 'vortex' }, data: { blockedUntil: null, health: 'UNKNOWN' } });
     }
 });
+
+test('search tolerates typos and treats % and _ literally', { skip }, async () => {
+    process.env.JWT_SECRET ||= 'test-secret-0123456789';
+    const { searchIds } = await import('../routes/comics.js');
+    const solo = await prisma.comic.findFirst({ where: { title: 'Solo Max-Level Newbie' } });
+    assert.equal((await searchIds('solo max levle'))[0], solo.id);
+    assert.deepEqual(await searchIds('%'), []);
+    assert.deepEqual(await searchIds('_'), []);
+});

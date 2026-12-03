@@ -1,22 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
 import { api, type ComicCard as Comic } from '../lib/api';
 import ComicCard from '../components/ComicCard';
 
 type Bookmark = Comic & { progress: { chapterNumber: number } | null; hasNew: boolean };
 
-export default function BookmarksPage() {
+function Bookmarks() {
   const { user, token, isLoading, openLoginModal } = useAuth();
-  const [items, setItems] = useState<Bookmark[] | null>(null);
-  const [onlyNew, setOnlyNew] = useState(false);
+  const [server, setServer] = useState<Bookmark[] | null>(null);
+  const items = token ? server : [];
+  const searchParams = useSearchParams();
+  const [onlyNew, setOnlyNew] = useState(searchParams.get('new') === '1');
 
   useEffect(() => {
-    if (isLoading) return;
-    if (!token) return setItems([]);
-    api<Bookmark[]>('/bookmarks', { token }).then(setItems).catch(() => setItems([]));
-  }, [token, isLoading]);
+    if (!token) return;
+    api<Bookmark[]>('/bookmarks', { token }).then(setServer).catch(() => setServer([]));
+  }, [token]);
 
   const shown = (items || []).filter(b => !onlyNew || b.hasNew);
   const newCount = (items || []).filter(b => b.hasNew).length;
@@ -67,4 +69,8 @@ export default function BookmarksPage() {
       </div>
     </main>
   );
+}
+
+export default function BookmarksPage() {
+  return <Suspense fallback={null}><Bookmarks /></Suspense>;
 }

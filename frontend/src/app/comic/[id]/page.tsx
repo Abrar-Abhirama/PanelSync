@@ -5,80 +5,92 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
 import { api, img, timeAgo, chapterLabel } from '../../lib/api';
-import { guestProgress, guestReadNumbers } from '../../lib/guest';
+import { useGuest } from '../../lib/guest';
+import { getSourceOrder, preferSource } from '../../lib/prefs';
 
 type Source = { key: string; name: string; health: string; url: string | null; latestChapter: number | null; chapterCount: number };
 type Chapter = { id: number; number: number; title: string | null; releasedAt: string | null; createdAt: string };
 type Progress = { chapterId: number; chapterNumber: number } | null;
+type Comic = {
+  id: number; title: string; description: string | null; coverUrl: string | null; author: string | null; artist: string | null;
+  rating: number | null; status: string | null; type: string | null; altTitles: string[]; genres: string[];
+  latestChapter: number | null; lastChapterAt: string | null; sources: Source[];
+};
 
-const SOURCE_PREF = 'preferred_source';
-
-export default function ComicDetail() {
+// Keyed by id so every comic starts with fresh state.
+export default function ComicPage() {
   const { id } = useParams<{ id: string }>();
-  const comicId = Number(id);
-  const { user, token, isLoading: authLoading, openLoginModal } = useAuth();
+  return <ComicDetail key={id} comicId={Number(id)} />;
+}
 
-  const [comic, setComic] = useState<any>(null);
+function ComicDetail({ comicId }: { comicId: number }) {
+  const { user, token, isLoading: authLoading, openLoginModal } = useAuth();
+  const guest = useGuest();
+
+  const [comic, setComic] = useState<Comic | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [source, setSource] = useState<string>('');
-  const [chapters, setChapters] = useState<Chapter[] | null>(null);
-  const [progress, setProgress] = useState<Progress>(null);
-  const [read, setRead] = useState<Set<number>>(new Set());
+  const [loaded, setLoaded] = useState<{ source: string; list: Chapter[] } | null>(null);
+  const [account, setAccount] = useState<{ progress: Progress; read: Set<number> } | null>(null);
   const [bookmarked, setBookmarked] = useState(false);
   const [ascending, setAscending] = useState(false);
   const [filter, setFilter] = useState('');
-  const [syncing, setSyncing] = useState(false);
+  const [syncing, setSyncing] = useState(true);
 
   const loadComic = () =>
-    api(`/comics/${comicId}`)
-      .then(c => {
-        setComic(c);
-        // Keep the reader on the source they picked last time, else the best one.
-        setSource(prev => {
-          if (prev && c.sources.some((s: Source) => s.key === prev)) return prev;
-          const pref = localStorage.getItem(SOURCE_PREF);
-          return c.sources.find((s: Source) => s.key === pref)?.key || c.sources[0]?.key || '';
-        });
-      })
+    api<Comic>(`/comics/${comicId}`)
+      .then(setComic)
       .catch(e => { if (e.status === 404) setNotFound(true); });
 
   useEffect(() => {
     loadComic();
     // Ghost sync: backend only hits the source if our copy is older than 30 min.
-    setSyncing(true);
-    api(`/comics/${comicId}/sync`, { method: 'POST' })
+    api<{ newChapters: number }>(`/comics/${comicId}/sync`, { method: 'POST' })
       .then(r => { if (r.newChapters) loadComic(); })
       .catch(() => {})
       .finally(() => setSyncing(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comicId]);
 
+  // Default source: the user's favourite that has this comic, else the best one.
   useEffect(() => {
-    if (!source) return;
-    setChapters(null);
-    api<Chapter[]>(`/comics/${comicId}/chapters?source=${source}`).then(setChapters).catch(() => setChapters([]));
-  }, [comicId, source, comic?.latestChapter]);
+    if (!comic || authLoading) return;
+    getSourceOrder(token).then(order => setSource(prev => {
+      const has = (k: string) => comic.sources.some(s => s.key === k);
+      if (prev && has(prev)) return prev;
+      return order.find(has) || comic.sources[0]?.key || '';
+    }));
+  }, [comic, token, authLoading]);
 
   useEffect(() => {
-    if (authLoading) return;
-    if (user && token) {
-      api(`/user/comics/${comicId}`, { token }).then(d => { setProgress(d.progress); setRead(new Set(d.readNumbers)); }).catch(() => {});
-      api<number[]>('/bookmarks/ids', { token }).then(ids => setBookmarked(ids.includes(comicId))).catch(() => {});
-    } else {
-      const g = guestProgress().find(e => e.comicId === comicId);
-      setProgress(g ? { chapterId: g.chapterId, chapterNumber: g.chapterNumber } : null);
-      setRead(new Set(guestReadNumbers(comicId)));
-    }
-  }, [comicId, user, token, authLoading]);
+    if (!source) return;
+    api<Chapter[]>(`/comics/${comicId}/chapters?source=${source}`)
+      .then(list => setLoaded({ source, list }))
+      .catch(() => setLoaded({ source, list: [] }));
+  }, [comicId, source, comic?.latestChapter]);
+  const chapters = loaded?.source === source ? loaded.list : null;
+
+  useEffect(() => {
+    if (!token) return;
+    api<{ progress: Progress; readNumbers: number[] }>(`/user/comics/${comicId}`, { token })
+      .then(d => setAccount({ progress: d.progress, read: new Set(d.readNumbers) }))
+      .catch(() => {});
+    api<number[]>('/bookmarks/ids', { token }).then(ids => setBookmarked(ids.includes(comicId))).catch(() => {});
+  }, [comicId, token]);
+
+  // Logged in: progress from the account; guest: from this browser.
+  const guestEntry = guest.progress.find(e => e.comicId === comicId);
+  const progress: Progress = user ? account?.progress ?? null : guestEntry ? { chapterId: guestEntry.chapterId, chapterNumber: guestEntry.chapterNumber } : null;
+  const read = useMemo(() => (user ? account?.read ?? new Set<number>() : new Set(guest.read[comicId] || [])), [user, account, guest, comicId]);
 
   const pickSource = (key: string) => {
     setSource(key);
-    localStorage.setItem(SOURCE_PREF, key);
+    preferSource(key, token);
   };
 
   const toggleBookmark = async () => {
     if (!user || !token) return openLoginModal();
-    const r = await api('/bookmarks/toggle', { method: 'POST', body: { comicId }, token }).catch(() => null);
+    const r = await api<{ bookmarked: boolean }>('/bookmarks/toggle', { method: 'POST', body: { comicId }, token }).catch(() => null);
     if (r) setBookmarked(r.bookmarked);
   };
 
@@ -105,7 +117,7 @@ export default function ComicDetail() {
     return <main className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-500" /></main>;
   }
 
-  const current = comic.sources.find((s: Source) => s.key === source);
+  const current = comic.sources.find(s => s.key === source);
   const chip = 'px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border bg-white/5 border-white/10 text-gray-300';
 
   return (
@@ -142,7 +154,7 @@ export default function ComicDetail() {
 
             {comic.genres?.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-6">
-                {comic.genres.map((g: string) => (
+                {comic.genres.map(g => (
                   <Link key={g} href={`/?genre=${encodeURIComponent(g)}`} className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1 rounded-full text-xs font-semibold hover:text-emerald-400 hover:border-emerald-500/50">{g}</Link>
                 ))}
               </div>
@@ -171,7 +183,7 @@ export default function ComicDetail() {
         {/* Source picker */}
         <div className="flex flex-wrap items-center gap-2 mb-4">
           <span className="text-sm text-gray-400 mr-1">Read on:</span>
-          {comic.sources.map((s: Source) => (
+          {comic.sources.map(s => (
             <button key={s.key} onClick={() => pickSource(s.key)} aria-pressed={s.key === source}
               className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-colors ${s.key === source ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-white/5 border-white/10 text-gray-300 hover:border-emerald-500/50'}`}>
               {s.name} <span className="opacity-70">· {s.chapterCount} ch</span>

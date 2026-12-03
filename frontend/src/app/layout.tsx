@@ -13,6 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // Absolute base for preview images in shared links; set SITE_URL in production.
+  metadataBase: new URL(process.env.SITE_URL || "http://localhost:3000"),
   title: "Comicly",
   description: "Read your favorite manga and manhwa in one beautiful place.",
 };

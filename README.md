@@ -45,7 +45,7 @@ npm run check:sources                      # live: 1 listing, 1 comic, 1 chapter
 ## Deploy (VPS)
 
 1. `cd backend && npm ci && npm run migrate` (migrations are safe on the old database: they move data, not drop it).
-2. Run three processes with PM2/systemd: `npm start` (API), `npm run worker` (exactly one), and the frontend (`npm run build && npm start` with `API_URL=http://127.0.0.1:5000`).
+2. Run three processes with PM2/systemd: `npm start` (API), `npm run worker` (exactly one), and the frontend (`npm run build && npm start` with `API_URL=http://127.0.0.1:5000` and `SITE_URL=https://your-domain`).
 3. Env: `DATABASE_URL`, `JWT_SECRET` (the API refuses to start without it), `PORT`.
 
 ## Add a source

@@ -14,11 +14,12 @@ Keputusan: paywall tamu dihapus · sumber ke-3 = Vortex Scans · AI pipeline mod
 
 | Bagian | Status |
 |---|---|
-| FIX-01 … FIX-09 | Selesai (FIX-07: MangaDex aktif TLS, tapi diblokir DNS ISP Indonesia; sumber tetap nonaktif) |
+| FIX-01 … FIX-09 | Selesai (FIX-07: MangaDex teruji lewat VPN; di Indonesia DNS ISP memblokirnya. Sumber nonaktif secara default, aktifkan di admin) |
 | ARCH-01 multi-sumber, ARCH-02 adapter + registry, ARCH-03 pencocokan + merge/split admin, ARCH-04 worker + ScrapeRun, ARCH-05 cache gambar | Selesai |
 | TEST-01 fixture, TEST-02 `npm run check:sources`, TEST-03 test DB | Selesai (fixture detail/chapter Asura belum ada, lihat `__fixtures__/asura/README.md`) |
 | UX P1 (latest updates, filter sumber/sort/status/tipe, pemilih sumber, penanda dibaca, preload, keyboard, retry gambar, sumber cadangan, laporan, progress per halaman, tamu tanpa paywall, ganti password) | Selesai |
-| UX-03 trigram search, UX-04/05, UX-26, UX-32/33, FE-01 | Belum |
+| UX-03 pencarian toleran typo (pg_trgm), UX-04 halaman Sources, UX-05 trending mingguan, UX-26 kanan-ke-kiri, UX-32 urutan sumber favorit, UX-33 badge chapter baru, FE-01 metadata server (judul/preview) | Selesai |
+| Lint frontend | 0 error (5 peringatan `<img>` disengaja: gambar lewat proxy sendiri) |
 | Bagian 6 (AI auto-fix) | Ditunda atas permintaan |
 
 ## 1. Kondisi sekarang (sebelum perbaikan) (ringkas)
