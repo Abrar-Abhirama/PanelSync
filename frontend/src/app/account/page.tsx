@@ -31,7 +31,7 @@ function SourceOrder({ token }: { token: string | null }) {
       <p className="text-sm text-muted mb-4">The top source opens by default when a comic is on several sites.{saved && <span className="text-accent"> Saved.</span>}</p>
       <ol className="flex flex-col gap-2">
         {order.map((s, i) => (
-          <li key={s.key} className="flex items-center gap-3 bg-black/30 rounded-lg px-3 py-2">
+          <li key={s.key} className="flex items-center gap-3 bg-paper border border-line rounded-md px-3 py-2">
             <span className="text-muted w-4">{i + 1}</span>
             <span className="flex-1">{s.name}</span>
             <button onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${s.name} up`} className="px-2 disabled:opacity-30">↑</button>

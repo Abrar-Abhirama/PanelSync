@@ -186,7 +186,7 @@ function ComicDetail({ comicId }: { comicId: number }) {
             <button key={s.key} onClick={() => pickSource(s.key)} aria-pressed={s.key === source}
               className={`px-4 py-2 rounded-md text-sm font-semibold border transition-colors ${s.key === source ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
               {s.name} <span className="opacity-70">· {s.chapterCount} ch</span>
-              {s.health === 'BLOCKED' || s.health === 'BROKEN' ? <span className="ml-1 text-amber-700 dark:text-amber-400" title="This source has problems right now">⚠</span> : null}
+              {s.health === 'BLOCKED' || s.health === 'BROKEN' ? <span className="ml-1" title="This source has problems right now">⚠</span> : null}
             </button>
           ))}
           {syncing && <span className="text-xs text-muted ml-2">checking for new chapters…</span>}
