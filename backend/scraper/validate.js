@@ -19,7 +19,7 @@ export function validateListing(items, { allowEmpty = false } = {}) {
 export function validateComic(comic) {
     if (!comic?.title?.trim()) fail('comic', 'no title');
     if (!Array.isArray(comic.chapters)) fail('comic', 'chapters is not an array');
-    if (!comic.chapters.length) fail('comic', `no chapters for ${comic.title}`);
+    // An empty list is valid: a series can be announced before its first chapter.
     const ids = new Set();
     for (const ch of comic.chapters) {
         if (!ch.sourceChapterId) fail('comic', `chapter without id in ${comic.title}`);

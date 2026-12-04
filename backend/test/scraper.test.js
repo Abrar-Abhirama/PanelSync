@@ -112,7 +112,7 @@ test('flame reads the catalogue, marks series with a new chapter, and builds CDN
         ['flamecomics.xyz/', ok(fixture('flame', 'home.html'))],
     ]);
     const list = validateListing(await flame.browse(1));
-    assert.deepEqual(list.map(c => c.sourceComicId), ['165', '99', '158']);
+    assert.deepEqual(list.map(c => c.sourceComicId), ['165', '99', '158']); // the novel in the fixture is skipped
     assert.ok(list[0].coverUrl.startsWith('https://cdn.flamecomics.xyz/uploads/images/series/165/'));
     assert.ok(list.every(c => c.marker)); // a chapter token from "Latest", else e<last_edit>
     assert.deepEqual(await flame.browse(2), []);
@@ -187,7 +187,7 @@ test('mangadex adapter maps the API, one chapter per number, temporary page urls
 test('validation turns broken scraper output into PARSE errors', () => {
     assert.throws(() => validateListing([]), { type: 'PARSE' });
     assert.throws(() => validateListing([{ sourceComicId: 'x', title: '' }]), { type: 'PARSE' });
-    assert.throws(() => validateComic({ title: 'T', chapters: [] }), { type: 'PARSE' });
+    validateComic({ title: 'T', chapters: [] }); // announced series without chapters yet is valid
     assert.throws(() => validateComic({ title: 'T', chapters: [{ sourceChapterId: '1', number: NaN }] }), { type: 'PARSE' });
     assert.throws(() => validatePages(['http://insecure/x.png']), { type: 'PARSE' });
 });

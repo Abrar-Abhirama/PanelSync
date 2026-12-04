@@ -40,7 +40,7 @@ export default {
         for (const block of home.latestEntries?.blocks || []) {
             for (const s of block.series || []) if (s.chapters?.[0]) newest.set(s.series_id, s.chapters[0].token);
         }
-        return series.map(s => ({
+        return series.filter(s => s.series_id != null).map(s => ({ // the catalogue also lists novels (novel_id)
             sourceComicId: String(s.series_id),
             title: s.title?.trim(),
             coverUrl: cover(s),

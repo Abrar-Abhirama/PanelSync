@@ -144,7 +144,7 @@ export async function syncSourceComic(sourceComicId) {
         });
     }
 
-    const latest = Math.max(...data.chapters.map(c => c.number));
+    const latest = data.chapters.length ? Math.max(...data.chapters.map(c => c.number)) : null;
     const newestDate = fresh.length
         ? new Date(Math.max(...fresh.map(c => (c.releasedAt || new Date()).getTime())))
         : null;
@@ -171,7 +171,7 @@ export async function syncSourceComic(sourceComicId) {
             altTitles: [...new Set([...c.altTitles, ...(data.altTitles || [])])],
             genres: mergeGenres(c.genres, data.genres || []),
             matchKeys: [...new Set([...c.matchKeys, ...matchKeys(data.title, data.altTitles)])],
-            latestChapter: Math.max(c.latestChapter ?? 0, latest),
+            latestChapter: latest == null ? c.latestChapter : Math.max(c.latestChapter ?? 0, latest),
             ...(newestDate && (!c.lastChapterAt || newestDate > c.lastChapterAt) ? { lastChapterAt: newestDate } : {}),
         },
     });
