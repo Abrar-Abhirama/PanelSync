@@ -8,6 +8,7 @@ const MIN = 60 * 1000;
 const INCREMENTAL_EVERY = 30 * MIN; // first pages of "latest updates"
 const FULL_EVERY = 24 * 60 * MIN;   // whole catalogue, picks up comics that dropped off the first pages
 const TICK = 1 * MIN;
+const DETAIL_BATCH = 30;
 
 let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopping = true; console.log('[worker] stopping after current step'); });
@@ -26,32 +27,43 @@ async function due(sourceId, kind, every) {
 
 const KEEP_RUNS = 30 * 24 * 60 * MIN;
 
-async function tick() {
-    // Run history is for the admin page and debugging; a month is plenty.
-    await prisma.scrapeRun.deleteMany({ where: { startedAt: { lt: new Date(Date.now() - KEEP_RUNS) } } });
-    const sources = await prisma.source.findMany({ where: { enabled: true, key: { in: Object.keys(adapters) } } });
-    for (const source of sources) {
-        if (stopping) return;
-        if (isBlocked(source)) continue;
+/** One source: crawl when due, then fetch details of changed comics. Returns true when more are waiting. */
+async function work(key) {
+    const source = await prisma.source.findUnique({ where: { key } });
+    if (!source?.enabled || isBlocked(source)) return false;
+    if (await due(source.id, 'full', FULL_EVERY)) {
+        console.log(`[worker] ${key}: full crawl`);
+        console.log(`[worker] ${key}:`, await crawl(source, { kind: 'full' }));
+    } else if (source.syncRequestedAt || await due(source.id, 'incremental', INCREMENTAL_EVERY)) {
+        console.log(`[worker] ${key}: incremental crawl`);
+        console.log(`[worker] ${key}:`, await crawl(source, { kind: 'incremental', maxPages: 10, stopWhenUnchanged: true }));
+    }
+    if (source.syncRequestedAt) await prisma.source.update({ where: { id: source.id }, data: { syncRequestedAt: null } });
+    const fresh = await prisma.source.findUnique({ where: { id: source.id } });
+    if (!isBlocked(fresh)) {
+        const r = await syncPending(fresh, DETAIL_BATCH);
+        if (r.pending) console.log(`[worker] ${key}: details ${r.done}/${r.pending}`);
+        return r.pending === DETAIL_BATCH && r.done > 0; // a full batch that made progress: keep going
+    }
+    return false;
+}
+
+/** Run fn, then wait `pause` unless fn says there is more to do; repeat until stopping. Errors never end the loop. */
+async function loop(name, fn, pause) {
+    while (!stopping) {
+        let more = false;
         try {
-            if (await due(source.id, 'full', FULL_EVERY)) {
-                console.log(`[worker] ${source.key}: full crawl`);
-                console.log(`[worker] ${source.key}:`, await crawl(source, { kind: 'full' }));
-            } else if (source.syncRequestedAt || await due(source.id, 'incremental', INCREMENTAL_EVERY)) {
-                console.log(`[worker] ${source.key}: incremental crawl`);
-                console.log(`[worker] ${source.key}:`, await crawl(source, { kind: 'incremental', maxPages: 10, stopWhenUnchanged: true }));
-            }
-            if (source.syncRequestedAt) await prisma.source.update({ where: { id: source.id }, data: { syncRequestedAt: null } });
-            const fresh = await prisma.source.findUnique({ where: { id: source.id } });
-            if (!isBlocked(fresh)) {
-                const r = await syncPending(fresh, 30);
-                if (r.pending) console.log(`[worker] ${source.key}: details ${r.done}/${r.pending}`);
-            }
+            more = await fn();
         } catch (e) {
-            console.error(`[worker] ${source.key}: ${e.type || 'ERROR'} ${e.message}`);
+            console.error(`[worker] ${name}: ${e.type || 'ERROR'} ${e.message}`);
         }
+        if (more === true) continue; // backlog: requests are already spaced per site by http.js
+        for (let waited = 0; waited < pause && !stopping; waited += 1000) await new Promise(r => setTimeout(r, 1000));
     }
 }
+
+// Run history is for the admin page and debugging; a month is plenty.
+const prune = async () => { await prisma.scrapeRun.deleteMany({ where: { startedAt: { lt: new Date(Date.now() - KEEP_RUNS) } } }); };
 
 async function main() {
     // One worker at a time, enforced by Postgres (a dedicated connection holds the lock).
@@ -63,14 +75,12 @@ async function main() {
         process.exit(1);
     }
     console.log('[worker] started');
-    while (!stopping) {
-        try {
-            await tick();
-        } catch (e) {
-            console.error('[worker] tick failed:', e);
-        }
-        for (let waited = 0; waited < TICK && !stopping; waited += 1000) await new Promise(r => setTimeout(r, 1000));
-    }
+    // Sources run side by side: each is a different site, and http.js spaces requests per host,
+    // so this is as polite per site as running them one after another, just not waiting on each other.
+    await Promise.all([
+        ...Object.keys(adapters).map(key => loop(key, () => work(key), TICK)),
+        loop('prune', prune, 60 * MIN),
+    ]);
     await prisma.$disconnect();
     await lock.end();
 }

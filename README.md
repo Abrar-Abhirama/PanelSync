@@ -15,7 +15,7 @@ Browser ──► Next.js (frontend/, :3000) ──/api/* rewrite──► Expre
 | `backend/scraper/sources/<key>.js` | One file per site: `browse(page)`, `getComic(id)`, `getPages(chapter)`. Selectors at the top. |
 | `backend/scraper/registry.js` | List of adapters. Image proxy allowlist comes from each adapter's `imageHosts`. |
 | `backend/scraper/sync.js` | Listing → DB, details → DB, pages on demand, source health/cooldown. |
-| `backend/scraper/worker.js` | Every 30 min: first pages of "latest" per source, then details of changed comics. Full crawl daily. |
+| `backend/scraper/worker.js` | One loop per source, side by side (requests stay spaced per site). Every 30 min: first pages of "latest", then details of changed comics, without pausing while a backlog remains. Full crawl daily. |
 | `backend/scraper/validate.js` | Decides when a site changed its layout (`PARSE` error) vs. blocked us (`BLOCKED`). |
 
 ## Run locally
