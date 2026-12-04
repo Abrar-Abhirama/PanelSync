@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as cheerio from 'cheerio';
 import { get } from '../scraper/http.js';
-import { normalizeTitle, matchKeys, parseDate } from '../scraper/match.js';
+import { normalizeTitle, matchKeys, parseDate, normalizeGenre, mergeGenres } from '../scraper/match.js';
 import { validateListing, validateComic, validatePages } from '../scraper/validate.js';
 import { adapterForImage } from '../scraper/registry.js';
 import vortex from '../scraper/sources/vortex.js';
@@ -195,6 +195,13 @@ test('validation turns broken scraper output into PARSE errors', () => {
 test('titles from different sites normalize to the same key', () => {
     assert.equal(normalizeTitle('Solo Max-Level Newbie!'), 'solo max level newbie');
     assert.deepEqual(matchKeys('The Club', ['The  club ', 'X']), ['the club']);
+});
+
+test('genres from different sites end up with one spelling', () => {
+    assert.equal(normalizeGenre('School_life'), 'School Life');
+    assert.equal(normalizeGenre('Sci-fi'), 'Sci-Fi');
+    assert.equal(normalizeGenre('High IQ'), 'High IQ');
+    assert.deepEqual(mergeGenres(['Slice of Life', 'academy'], ['Slice Of Life', 'Academy', 'Sci-fi']), ['Slice Of Life', 'Academy', 'Sci-Fi']);
 });
 
 test('relative and absolute release dates parse', () => {

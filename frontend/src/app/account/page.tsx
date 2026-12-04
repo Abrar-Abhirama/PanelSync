@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { api, errorMessage, languageName, type SourceRef } from '../lib/api';
+import { api, errorMessage, type SourceRef } from '../lib/api';
+import Flag from '../components/Flag';
 import { getSourceOrder, setSourceOrder } from '../lib/prefs';
 
 /** Favourite sources, top = opened by default. Works for guests too (saved in the browser). */
@@ -33,7 +34,7 @@ function SourceOrder({ token }: { token: string | null }) {
         {order.map((s, i) => (
           <li key={s.key} className="flex items-center gap-3 bg-paper border border-line rounded-md px-3 py-2">
             <span className="text-muted w-4">{i + 1}</span>
-            <span className="flex-1">{s.name} <span className="text-sm text-muted">{languageName(s.language)}</span></span>
+            <span className="flex-1 flex items-center gap-2"><Flag code={s.language} />{s.name}</span>
             <button onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${s.name} up`} className="px-2 disabled:opacity-30">↑</button>
             <button onClick={() => move(i, 1)} disabled={i === order.length - 1} aria-label={`Move ${s.name} down`} className="px-2 disabled:opacity-30">↓</button>
           </li>

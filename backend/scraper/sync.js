@@ -3,7 +3,7 @@ import prisma from '../prismaClient.js';
 import { adapterFor } from './registry.js';
 import { ScrapeError } from './http.js';
 import { validateListing, validateComic, validatePages } from './validate.js';
-import { matchKeys } from './match.js';
+import { matchKeys, mergeGenres } from './match.js';
 
 const BLOCK_COOLDOWN_MS = 30 * 60 * 1000;
 export const STALE_MS = 30 * 60 * 1000;
@@ -60,7 +60,7 @@ export async function mergeComics(from, into) {
             data: {
                 matchKeys: [...new Set([...b.matchKeys, ...a.matchKeys])],
                 altTitles: [...new Set([...b.altTitles, a.title, ...a.altTitles])].filter(t => t !== b.title),
-                genres: [...new Set([...b.genres, ...a.genres])],
+                genres: mergeGenres(b.genres, a.genres),
                 latestChapter: Math.max(a.latestChapter ?? 0, b.latestChapter ?? 0) || null,
                 lastChapterAt: [a.lastChapterAt, b.lastChapterAt].filter(Boolean).sort((x, y) => y - x)[0] || null,
                 description: b.description || a.description,
@@ -169,7 +169,7 @@ export async function syncSourceComic(sourceComicId) {
             demographic: c.demographic || data.demographic,
             releaseDate: c.releaseDate || data.releaseDate,
             altTitles: [...new Set([...c.altTitles, ...(data.altTitles || [])])],
-            genres: [...new Set([...c.genres, ...(data.genres || [])])],
+            genres: mergeGenres(c.genres, data.genres || []),
             matchKeys: [...new Set([...c.matchKeys, ...matchKeys(data.title, data.altTitles)])],
             latestChapter: Math.max(c.latestChapter ?? 0, latest),
             ...(newestDate && (!c.lastChapterAt || newestDate > c.lastChapterAt) ? { lastChapterAt: newestDate } : {}),

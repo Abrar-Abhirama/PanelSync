@@ -22,3 +22,8 @@ export function parseDate(text, now = new Date()) {
     const d = new Date(text);
     return isNaN(d.getTime()) ? null : d;
 }
+
+/** One spelling per genre across sites: "School_life", "school life" -> "School Life"; "Sci-fi" -> "Sci-Fi".
+ *  Same rule as the SQL in migration 20261204000300_normalize_genres. */
+export const normalizeGenre = g => g.replace(/_/g, ' ').trim().replace(/\s+/g, ' ').replace(/(^|[ -])(\S)/g, (_, p, c) => p + c.toUpperCase());
+export const mergeGenres = (...lists) => [...new Set(lists.flat().filter(Boolean).map(normalizeGenre).filter(Boolean))];

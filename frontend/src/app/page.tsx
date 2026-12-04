@@ -7,6 +7,7 @@ import { useAuth } from './contexts/AuthContext';
 import { api, img, timeAgo, languageName, type ComicCard as Comic, type SourceRef, type RecentRead, type Page, errorMessage } from './lib/api';
 import { useGuest } from './lib/guest';
 import ComicCard from './components/ComicCard';
+import Flag from './components/Flag';
 
 type Recent = { comicId: number; chapterId: number; chapterNumber: number; chapterTitle: string | null; updatedAt: string; title: string; coverUrl: string | null };
 
@@ -140,7 +141,8 @@ function Library() {
           <div role="group" aria-label="Language" className="inline-flex self-start rounded-md border border-line bg-surface p-0.5">
             {['', ...languages].map(l => (
               <button key={l || 'all'} onClick={() => setLang(l)} aria-pressed={lang === l}
-                className={`px-3 py-1 rounded text-sm font-semibold ${lang === l ? 'bg-accent text-white' : 'text-muted hover:text-ink'}`}>
+                className={`flex items-center gap-1.5 px-3 py-1 rounded text-sm font-semibold ${lang === l ? 'bg-accent text-white' : 'text-muted hover:text-ink'}`}>
+                {l && <Flag code={l} decorative />}
                 {l ? languageName(l) : 'All languages'}
               </button>
             ))}
@@ -153,7 +155,8 @@ function Library() {
           </button>
           {shownSources.map(s => (
             <button key={s.key} onClick={() => toggleSource(s.key)} aria-pressed={selectedSources.includes(s.key)}
-              className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${selectedSources.includes(s.key) ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${selectedSources.includes(s.key) ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
+              <Flag code={s.language} />
               {s.name}
             </button>
           ))}

@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, timeAgo, languageName } from '../lib/api';
+import Flag from '../components/Flag';
 
 type Source = { key: string; name: string; language: string; health: string; lastOkAt: string | null; comics: number };
 const HEALTH: Record<string, [string, string]> = {
-  OK: ['text-accent', 'Working'],
+  OK: ['text-green-700 dark:text-green-400', 'Working'],
   BLOCKED: ['text-amber-700 dark:text-amber-400', 'Temporarily blocked'],
   BROKEN: ['text-red-700 dark:text-red-400', 'Having problems'],
   UNKNOWN: ['text-muted', 'Not checked yet'],
@@ -28,7 +29,7 @@ export default function SourcesPage() {
               <li key={s.key}>
                 <Link href={`/?source=${s.key}`} className="flex items-center gap-4 bg-surface border border-line hover:border-accent rounded-lg p-5">
                   <div className="flex-1">
-                    <p className="text-lg font-bold">{s.name} <span className="text-sm font-normal text-muted">{languageName(s.language)}</span></p>
+                    <p className="flex items-center gap-2 text-lg font-bold"><Flag code={s.language} decorative />{s.name} <span className="text-sm font-normal text-muted">{languageName(s.language)}</span></p>
                     <p className="text-sm text-muted">{s.comics.toLocaleString()} comics{s.lastOkAt && ` · checked ${timeAgo(s.lastOkAt)}`}</p>
                   </div>
                   <span className={`text-sm font-semibold ${color}`}>● {label}</span>

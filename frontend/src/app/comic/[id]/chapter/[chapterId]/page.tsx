@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { api, img, chapterLabel, languageName } from '../../../../lib/api';
+import Flag from '../../../../components/Flag';
 import { saveGuestProgress } from '../../../../lib/guest';
 
 type Chapter = {
@@ -197,7 +198,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
               <div className="flex flex-col gap-2 mb-4">
                 <p className="text-sm text-gray-300">Read this chapter on another source:</p>
                 {chapter.alternatives.map(a => (
-                  <Link key={a.id} href={`/comic/${comicId}/chapter/${a.id}`} className="bg-accent hover:bg-accent-strong rounded-lg py-2 font-semibold text-white">{a.name} ({languageName(a.language)})</Link>
+                  <Link key={a.id} href={`/comic/${comicId}/chapter/${a.id}`} className="bg-accent hover:bg-accent-strong rounded-lg py-2 font-semibold text-white flex items-center justify-center gap-2"><Flag code={a.language} />{a.name}</Link>
                 ))}
               </div>
             )}

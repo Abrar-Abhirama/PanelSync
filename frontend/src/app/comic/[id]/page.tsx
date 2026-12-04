@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
-import { api, img, timeAgo, chapterLabel, languageName } from '../../lib/api';
+import { api, img, timeAgo, chapterLabel } from '../../lib/api';
 import { useGuest } from '../../lib/guest';
 import { getSourceOrder, preferSource } from '../../lib/prefs';
+import Flag from '../../components/Flag';
 
 type Source = { key: string; name: string; language: string; health: string; url: string | null; latestChapter: number | null; chapterCount: number };
 type Chapter = { id: number; number: number; title: string | null; releasedAt: string | null; createdAt: string };
@@ -184,8 +185,9 @@ function ComicDetail({ comicId }: { comicId: number }) {
           <span className="text-sm text-muted mr-1">Read on:</span>
           {comic.sources.map(s => (
             <button key={s.key} onClick={() => pickSource(s.key)} aria-pressed={s.key === source}
-              className={`px-4 py-2 rounded-md text-sm font-semibold border transition-colors ${s.key === source ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
-              {s.name} <span className="opacity-70">{languageName(s.language)}, {s.chapterCount} ch</span>
+              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-sm font-semibold border transition-colors ${s.key === source ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
+              <Flag code={s.language} />
+              {s.name} <span className="font-normal opacity-75">{s.chapterCount} ch</span>
               {s.health === 'BLOCKED' || s.health === 'BROKEN' ? <span className="ml-1" title="This source has problems right now">⚠</span> : null}
             </button>
           ))}
@@ -204,15 +206,15 @@ function ComicDetail({ comicId }: { comicId: number }) {
         {chapters === null ? (
           <div className="h-40 rounded-md bg-surface animate-pulse" />
         ) : shown.length ? (
-          <ul className="max-h-[600px] overflow-y-auto pr-2 custom-scrollbar grid gap-2 sm:grid-cols-2">
+          <ul className="max-h-[640px] overflow-y-auto pr-1 custom-scrollbar grid gap-1.5 sm:grid-cols-2">
             {shown.map(c => {
               const isRead = read.has(c.number);
               const isCurrent = progress?.chapterNumber === c.number;
               return (
                 <li key={c.id}>
                   <Link href={`/comic/${comicId}/chapter/${c.id}`}
-                    className={`flex justify-between items-center gap-3 p-3.5 rounded-md border transition-colors ${isCurrent ? 'bg-accent-soft border-accent' : 'bg-surface border-line hover:border-accent'}`}>
-                    <span className={`font-medium truncate ${isRead && !isCurrent ? 'text-muted' : 'text-ink'}`}>
+                    className={`flex justify-between items-center gap-3 px-3.5 py-2.5 text-sm rounded-md border transition-colors ${isCurrent ? 'bg-accent-soft border-accent' : 'bg-surface border-line hover:border-accent'}`}>
+                    <span className={`truncate ${isRead && !isCurrent ? 'text-muted' : 'text-ink font-medium'}`}>
                       {chapterLabel(c)}
                     </span>
                     <span className="text-xs text-muted whitespace-nowrap">
