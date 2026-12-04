@@ -294,6 +294,7 @@ export async function syncPending(source, limit = 30) {
         take: limit,
         select: { id: true },
     });
+    if (!pending.length) return { pending: 0, done: 0 }; // nothing to do: no run row, the worker ticks every minute
     const run = await prisma.scrapeRun.create({ data: { sourceId: source.id, kind: 'details' } });
     let done = 0, parseErrors = 0, lastError = null;
     for (const { id } of pending) {

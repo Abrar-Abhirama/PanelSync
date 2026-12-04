@@ -24,7 +24,11 @@ async function due(sourceId, kind, every) {
     return now - (ok?.startedAt.getTime() || 0) > every && now - (any?.startedAt.getTime() || 0) > RETRY_AFTER_FAIL;
 }
 
+const KEEP_RUNS = 30 * 24 * 60 * MIN;
+
 async function tick() {
+    // Run history is for the admin page and debugging; a month is plenty.
+    await prisma.scrapeRun.deleteMany({ where: { startedAt: { lt: new Date(Date.now() - KEEP_RUNS) } } });
     const sources = await prisma.source.findMany({ where: { enabled: true, key: { in: Object.keys(adapters) } } });
     for (const source of sources) {
         if (stopping) return;
