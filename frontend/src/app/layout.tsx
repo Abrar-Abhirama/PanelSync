@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Instrument_Sans } from "next/font/google";
 import "./globals.css";
+import Script from "next/script";
 
 const instrument = Instrument_Sans({ variable: "--font-instrument", subsets: ["latin"] });
 
@@ -35,11 +36,11 @@ export default function RootLayout({
       data-theme="light"
       suppressHydrationWarning
     >
-      <head>
-        {/* Saved choice, else the OS setting; runs before first paint so there is no light flash. */}
-        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t)}catch(e){}})()` }} />
-      </head>
       <body className="min-h-full flex flex-col font-sans">
+        {/* Saved choice, else the OS setting; runs before hydration so there is no light flash. */}
+        <Script id="theme" strategy="beforeInteractive">
+          {`try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t)}catch(e){}`}
+        </Script>
         <AuthProvider>
           <Suspense fallback={<div className="h-14 border-b border-line" />}>
             <Header />
