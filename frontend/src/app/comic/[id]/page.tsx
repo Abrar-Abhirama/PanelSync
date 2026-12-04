@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '../../contexts/AuthContext';
 import { api, img, timeAgo, chapterLabel } from '../../lib/api';
 import { useGuest } from '../../lib/guest';
@@ -36,6 +36,7 @@ function ComicDetail({ comicId }: { comicId: number }) {
   const [ascending, setAscending] = useState(false);
   const [filter, setFilter] = useState('');
   const [syncing, setSyncing] = useState(true);
+  const router = useRouter();
 
   const loadComic = () =>
     api<Comic>(`/comics/${comicId}`)
@@ -45,8 +46,11 @@ function ComicDetail({ comicId }: { comicId: number }) {
   useEffect(() => {
     loadComic();
     // Ghost sync: backend only hits the source if our copy is older than 30 min.
-    api<{ newChapters: number }>(`/comics/${comicId}/sync`, { method: 'POST' })
-      .then(r => { if (r.newChapters) loadComic(); })
+    api<{ newChapters: number; comicId: number }>(`/comics/${comicId}/sync`, { method: 'POST' })
+      .then(r => {
+        if (r.comicId && r.comicId !== comicId) router.replace(`/comic/${r.comicId}`); // merged into another comic during sync
+        else if (r.newChapters) loadComic();
+      })
       .catch(() => {})
       .finally(() => setSyncing(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -107,36 +111,31 @@ function ComicDetail({ comicId }: { comicId: number }) {
 
   if (notFound) {
     return (
-      <main className="min-h-screen flex flex-col items-center justify-center text-white">
+      <main className="min-h-screen flex flex-col items-center justify-center text-ink">
         <h1 className="text-3xl font-bold mb-4">Comic not found</h1>
-        <Link href="/" className="text-emerald-400 hover:text-emerald-300">← Back to library</Link>
+        <Link href="/" className="text-accent hover:text-accent">← Back to library</Link>
       </main>
     );
   }
   if (!comic) {
-    return <main className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-emerald-500" /></main>;
+    return <main className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-accent" /></main>;
   }
 
   const current = comic.sources.find(s => s.key === source);
-  const chip = 'px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border bg-white/5 border-white/10 text-gray-300';
+  const chip = 'text-sm text-muted';
 
   return (
-    <main className="min-h-screen bg-[#0a0a0c] text-white relative z-0">
-      <div className="absolute top-0 left-0 w-full h-[50vh] overflow-hidden -z-10 pointer-events-none">
-        <div className="absolute inset-0 bg-cover bg-center opacity-20 blur-[80px] scale-150" style={{ backgroundImage: `url(${img(comic.coverUrl)})` }} />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0c] to-transparent" />
-      </div>
-
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-28 pb-24">
-        <div className="flex flex-col md:flex-row gap-8 bg-[#0a0a0c]/60 backdrop-blur-xl border border-white/10 p-6 md:p-8 rounded-2xl mb-10">
-          <img src={img(comic.coverUrl)} alt="" className="w-48 md:w-60 aspect-[2/3] object-cover rounded-xl ring-1 ring-white/20 self-center md:self-start bg-white/5" />
+    <main className="min-h-screen">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24">
+        <div className="flex flex-col md:flex-row gap-8 mb-10">
+          <img src={img(comic.coverUrl)} alt="" className="w-48 md:w-60 aspect-[2/3] object-cover rounded-md ring-1 ring-line self-center md:self-start bg-surface" />
 
           <div className="flex flex-col flex-1 min-w-0">
-            <h1 className="text-3xl md:text-4xl font-black mb-3 text-emerald-400 leading-tight">{comic.title}</h1>
-            {comic.altTitles?.length > 0 && <p className="text-gray-500 text-sm mb-3 line-clamp-1">{comic.altTitles.join(' · ')}</p>}
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2 leading-tight">{comic.title}</h1>
+            {comic.altTitles?.length > 0 && <p className="text-muted text-sm mb-3 line-clamp-1">{comic.altTitles.join(' · ')}</p>}
 
-            <div className="flex flex-wrap gap-2 mb-4">
-              {comic.rating != null && <span className={`${chip} !text-yellow-400`}>★ {comic.rating.toFixed(2)}</span>}
+            <div className="flex flex-wrap gap-x-4 gap-y-1 mb-4">
+              {comic.rating != null && <span className={chip}>★ {comic.rating.toFixed(2)}</span>}
               {comic.status && <span className={chip}>{comic.status}</span>}
               {comic.type && <span className={chip}>{comic.type}</span>}
               {comic.latestChapter != null && <span className={chip}>Ch. {comic.latestChapter}</span>}
@@ -144,18 +143,18 @@ function ComicDetail({ comicId }: { comicId: number }) {
             </div>
 
             {(comic.author || comic.artist) && (
-              <p className="text-sm text-gray-400 mb-3">
-                {comic.author && <>Story by <span className="text-gray-200">{comic.author}</span></>}
-                {comic.artist && comic.artist !== comic.author && <> · Art by <span className="text-gray-200">{comic.artist}</span></>}
+              <p className="text-sm text-muted mb-3">
+                {comic.author && <>Story by <span className="text-ink">{comic.author}</span></>}
+                {comic.artist && comic.artist !== comic.author && <> · Art by <span className="text-ink">{comic.artist}</span></>}
               </p>
             )}
 
-            {comic.description && <p className="text-gray-300 mb-4 leading-relaxed line-clamp-5">{comic.description}</p>}
+            {comic.description && <p className="text-ink mb-4 leading-relaxed line-clamp-5">{comic.description}</p>}
 
             {comic.genres?.length > 0 && (
               <div className="flex flex-wrap gap-2 mb-6">
                 {comic.genres.map(g => (
-                  <Link key={g} href={`/?genre=${encodeURIComponent(g)}`} className="bg-white/5 border border-white/10 text-gray-300 px-3 py-1 rounded-full text-xs font-semibold hover:text-emerald-400 hover:border-emerald-500/50">{g}</Link>
+                  <Link key={g} href={`/?genre=${encodeURIComponent(g)}`} className="bg-surface border border-line text-ink px-3 py-1 rounded-full text-xs font-semibold hover:text-accent hover:border-accent">{g}</Link>
                 ))}
               </div>
             )}
@@ -163,17 +162,17 @@ function ComicDetail({ comicId }: { comicId: number }) {
             <div className="mt-auto flex flex-col sm:flex-row gap-3">
               {first && (
                 <Link href={`/comic/${comicId}/chapter/${(resume || first).id}`}
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-xl text-center">
+                  className="flex-1 bg-accent hover:bg-accent-strong text-white font-bold py-3 px-6 rounded-md text-center">
                   {resume ? `Continue Ch. ${resume.number}` : 'Start reading'}
                 </Link>
               )}
               {nextUnread && (
-                <Link href={`/comic/${comicId}/chapter/${nextUnread.id}`} className="flex-1 bg-white/5 border border-emerald-500/40 text-emerald-300 hover:bg-white/10 font-bold py-3 px-6 rounded-xl text-center">
+                <Link href={`/comic/${comicId}/chapter/${nextUnread.id}`} className="flex-1 bg-surface border border-accent text-accent hover:bg-line/60 font-bold py-3 px-6 rounded-md text-center">
                   Next: Ch. {nextUnread.number}
                 </Link>
               )}
               <button onClick={toggleBookmark} aria-pressed={bookmarked}
-                className={`flex-1 font-bold py-3 px-6 rounded-xl border ${bookmarked ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400' : 'bg-white/5 border-white/10 hover:bg-white/10'}`}>
+                className={`flex-1 font-bold py-3 px-6 rounded-md border ${bookmarked ? 'bg-accent-soft border-accent text-accent' : 'bg-surface border-line hover:bg-line/60'}`}>
                 {bookmarked ? '✓ Bookmarked' : '+ Bookmark'}
               </button>
             </div>
@@ -182,28 +181,28 @@ function ComicDetail({ comicId }: { comicId: number }) {
 
         {/* Source picker */}
         <div className="flex flex-wrap items-center gap-2 mb-4">
-          <span className="text-sm text-gray-400 mr-1">Read on:</span>
+          <span className="text-sm text-muted mr-1">Read on:</span>
           {comic.sources.map(s => (
             <button key={s.key} onClick={() => pickSource(s.key)} aria-pressed={s.key === source}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold border transition-colors ${s.key === source ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-white/5 border-white/10 text-gray-300 hover:border-emerald-500/50'}`}>
+              className={`px-4 py-2 rounded-md text-sm font-semibold border transition-colors ${s.key === source ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
               {s.name} <span className="opacity-70">· {s.chapterCount} ch</span>
-              {s.health === 'BLOCKED' || s.health === 'BROKEN' ? <span className="ml-1 text-amber-300" title="This source has problems right now">⚠</span> : null}
+              {s.health === 'BLOCKED' || s.health === 'BROKEN' ? <span className="ml-1 text-amber-700" title="This source has problems right now">⚠</span> : null}
             </button>
           ))}
-          {syncing && <span className="text-xs text-gray-500 ml-2">checking for new chapters…</span>}
+          {syncing && <span className="text-xs text-muted ml-2">checking for new chapters…</span>}
         </div>
 
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <h2 className="text-2xl font-bold flex-1">Chapters</h2>
           <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Go to chapter…" aria-label="Filter chapters"
-            className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm w-40 focus:outline-none focus:border-emerald-500" />
-          <button onClick={() => setAscending(!ascending)} className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm hover:bg-white/10">
+            className="bg-surface border border-line rounded-lg px-3 py-2 text-sm w-40 focus:outline-none focus:border-accent" />
+          <button onClick={() => setAscending(!ascending)} className="bg-surface border border-line rounded-lg px-3 py-2 text-sm hover:bg-line/60">
             {ascending ? 'Oldest first' : 'Newest first'}
           </button>
         </div>
 
         {chapters === null ? (
-          <div className="h-40 rounded-xl bg-white/5 animate-pulse" />
+          <div className="h-40 rounded-md bg-surface animate-pulse" />
         ) : shown.length ? (
           <ul className="max-h-[600px] overflow-y-auto pr-2 custom-scrollbar grid gap-2 sm:grid-cols-2">
             {shown.map(c => {
@@ -212,12 +211,12 @@ function ComicDetail({ comicId }: { comicId: number }) {
               return (
                 <li key={c.id}>
                   <Link href={`/comic/${comicId}/chapter/${c.id}`}
-                    className={`flex justify-between items-center gap-3 p-3.5 rounded-xl border transition-colors ${isCurrent ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-white/5 border-white/5 hover:border-emerald-500/30'}`}>
-                    <span className={`font-medium truncate ${isRead && !isCurrent ? 'text-gray-500' : 'text-gray-100'}`}>
+                    className={`flex justify-between items-center gap-3 p-3.5 rounded-md border transition-colors ${isCurrent ? 'bg-accent-soft border-accent' : 'bg-surface border-line hover:border-accent'}`}>
+                    <span className={`font-medium truncate ${isRead && !isCurrent ? 'text-muted' : 'text-ink'}`}>
                       {chapterLabel(c)}
                     </span>
-                    <span className="text-xs text-gray-500 whitespace-nowrap">
-                      {isCurrent ? <span className="text-emerald-400 font-bold">Reading</span> : timeAgo(c.releasedAt || c.createdAt)}
+                    <span className="text-xs text-muted whitespace-nowrap">
+                      {isCurrent ? <span className="text-accent font-bold">Reading</span> : timeAgo(c.releasedAt || c.createdAt)}
                     </span>
                   </Link>
                 </li>
@@ -225,12 +224,12 @@ function ComicDetail({ comicId }: { comicId: number }) {
             })}
           </ul>
         ) : (
-          <p className="bg-white/5 border border-white/10 p-8 rounded-xl text-center text-gray-400">
+          <p className="bg-surface border border-line p-8 rounded-md text-center text-muted">
             {filter ? 'No chapter matches.' : 'No chapters yet. They are being fetched; check back in a minute.'}
           </p>
         )}
         {current?.url && (
-          <p className="text-xs text-gray-600 mt-4">Source: <a href={current.url} target="_blank" rel="noopener noreferrer" className="hover:text-gray-400 underline">{current.name}</a></p>
+          <p className="text-xs text-muted mt-4">Source: <a href={current.url} target="_blank" rel="noopener noreferrer" className="hover:text-muted underline">{current.name}</a></p>
         )}
       </div>
     </main>

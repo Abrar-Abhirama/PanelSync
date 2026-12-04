@@ -63,6 +63,30 @@ test('detail sync stores chapters once and updates latest', { skip }, async () =
     }
 });
 
+test('alt titles from a detail sync link a comic that arrived under another name', { skip }, async () => {
+    await sync.ingestListing(await src('asura'), [{ sourceComicId: 'the-reincarnated-streamer', title: 'The Reincarnated Streamer', marker: '1' }]);
+    await sync.ingestListing(await src('vortex'), [{ sourceComicId: '500', title: 'Max Level Broadcaster', marker: '1' }]);
+    const asuraEntry = await prisma.sourceComic.findFirst({ where: { sourceComicId: 'the-reincarnated-streamer' } });
+    const vortexEntry = await prisma.sourceComic.findFirst({ where: { sourceComicId: '500' } });
+    assert.notEqual(asuraEntry.comicId, vortexEntry.comicId);
+
+    const original = adapters.vortex.getComic;
+    adapters.vortex.getComic = async () => ({ title: 'Max Level Broadcaster', altTitles: ['The Reincarnated Streamer'], chapters: [chapter(50, 1)] });
+    try {
+        const r = await sync.syncSourceComic(vortexEntry.id);
+        assert.equal(r.comicId, Math.min(asuraEntry.comicId, vortexEntry.comicId));
+        const merged = await prisma.comic.findUnique({ where: { id: r.comicId }, include: { sources: true } });
+        assert.equal(merged.sources.length, 2);
+
+        // An admin split must stick: the next sync does not link it back.
+        const split = await prisma.comic.create({ data: { title: 'x', matchKeys: [], noAutoMerge: true } });
+        await prisma.sourceComic.update({ where: { id: vortexEntry.id }, data: { comicId: split.id } });
+        assert.equal((await sync.syncSourceComic(vortexEntry.id)).comicId, split.id);
+    } finally {
+        adapters.vortex.getComic = original;
+    }
+});
+
 test('parallel readers of a fresh chapter scrape it once and store pages once', { skip }, async () => {
     const original = adapters.vortex.getPages;
     let calls = 0;

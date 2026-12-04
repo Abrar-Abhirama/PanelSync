@@ -41,6 +41,7 @@ model Comic {
   id            Int               @id @default(autoincrement())
   title         String
   matchKeys     String[] // normalized title + alt titles, used to link sources
+  noAutoMerge   Boolean           @default(false) // set by an admin split, so the worker does not re-link it
   description   String?           @db.Text
   coverUrl      String?           @db.Text
   author        String?

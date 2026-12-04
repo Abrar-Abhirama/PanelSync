@@ -4,6 +4,7 @@ import prisma from '../prismaClient.js';
 import { requireAdmin } from '../lib/auth.js';
 import { HttpError, intParam, clampInt } from '../lib/http.js';
 import { checkUsername, checkPassword } from './auth.js';
+import { mergeComics } from '../scraper/sync.js';
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -65,30 +66,9 @@ router.post('/comics/:id/merge', async (req, res) => {
     const from = intParam(req.params.id);
     const into = intParam(req.body?.intoId, 'intoId');
     if (from === into) throw new HttpError(400, 'Cannot merge a comic into itself');
-    const [a, b] = await Promise.all([from, into].map(id => prisma.comic.findUnique({ where: { id }, include: { sources: true } })));
-    if (!a || !b) throw new HttpError(404, 'Comic not found');
-    const clash = a.sources.find(s => b.sources.some(t => t.sourceId === s.sourceId));
-    if (clash) throw new HttpError(409, 'Both comics already have an entry from the same source; split one first');
-
-    await prisma.$transaction([
-        prisma.sourceComic.updateMany({ where: { comicId: from }, data: { comicId: into } }),
-        prisma.$executeRaw`INSERT INTO "Bookmark" ("userId", "comicId", "createdAt") SELECT "userId", ${into}, "createdAt" FROM "Bookmark" WHERE "comicId" = ${from} ON CONFLICT DO NOTHING`,
-        prisma.$executeRaw`INSERT INTO "ReadingProgress" ("userId", "comicId", "chapterId", "chapterNumber", "pageNumber", "updatedAt") SELECT "userId", ${into}, "chapterId", "chapterNumber", "pageNumber", "updatedAt" FROM "ReadingProgress" WHERE "comicId" = ${from} ON CONFLICT DO NOTHING`,
-        prisma.readingHistory.updateMany({ where: { comicId: from }, data: { comicId: into } }),
-        prisma.comic.update({
-            where: { id: into },
-            data: {
-                matchKeys: [...new Set([...b.matchKeys, ...a.matchKeys])],
-                altTitles: [...new Set([...b.altTitles, a.title, ...a.altTitles])].filter(t => t !== b.title),
-                genres: [...new Set([...b.genres, ...a.genres])],
-                latestChapter: Math.max(a.latestChapter ?? 0, b.latestChapter ?? 0) || null,
-                lastChapterAt: [a.lastChapterAt, b.lastChapterAt].filter(Boolean).sort((x, y) => y - x)[0] || null,
-                description: b.description || a.description,
-                coverUrl: b.coverUrl || a.coverUrl,
-            },
-        }),
-        prisma.comic.delete({ where: { id: from } }),
-    ]);
+    const merged = await mergeComics(from, into);
+    if (merged === null) throw new HttpError(404, 'Comic not found');
+    if (!merged) throw new HttpError(409, 'Both comics already have an entry from the same source; split one first');
     res.json({ ok: true, comicId: into });
 });
 
@@ -98,7 +78,7 @@ router.post('/source-comics/:id/split', async (req, res) => {
     if (!sc) throw new HttpError(404, 'Source entry not found');
     if (sc.comic.sources.length < 2) throw new HttpError(400, 'Nothing to split: this is the only source');
     const comic = await prisma.$transaction(async tx => {
-        const c = await tx.comic.create({ data: { title: sc.title, coverUrl: sc.comic.coverUrl, matchKeys: [] } });
+        const c = await tx.comic.create({ data: { title: sc.title, coverUrl: sc.comic.coverUrl, matchKeys: [], noAutoMerge: true } });
         await tx.sourceComic.update({ where: { id }, data: { comicId: c.id, needsSync: true } });
         return c;
     });

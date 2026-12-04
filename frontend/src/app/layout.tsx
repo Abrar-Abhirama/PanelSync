@@ -1,22 +1,14 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Instrument_Sans } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const instrument = Instrument_Sans({ variable: "--font-instrument", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   // Absolute base for preview images in shared links; set SITE_URL in production.
   metadataBase: new URL(process.env.SITE_URL || "http://localhost:3000"),
   title: "Comicly",
-  description: "Read your favorite manga and manhwa in one beautiful place.",
+  description: "Read manga, manhwa and manhua from several sites in one place.",
 };
 
 export const viewport = {
@@ -39,11 +31,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased overflow-x-hidden`}
+      className={`${instrument.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0a0a0c] overflow-x-hidden">
+      <body className="min-h-full flex flex-col font-sans">
         <AuthProvider>
-          <Suspense fallback={<div className="h-16 border-b border-white/5 bg-[#0a0a0c]"></div>}>
+          <Suspense fallback={<div className="h-14 border-b border-line" />}>
             <Header />
           </Suspense>
           {children}

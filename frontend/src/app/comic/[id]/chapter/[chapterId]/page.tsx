@@ -161,7 +161,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
     return (
       <main className="min-h-screen bg-black text-white flex flex-col items-center justify-center gap-4">
         <h1 className="text-2xl font-bold">{error}</h1>
-        <Link href={`/comic/${comicId}`} className="text-emerald-400 hover:text-emerald-300">← Back to comic</Link>
+        <Link href={`/comic/${comicId}`} className="text-accent hover:text-accent">← Back to comic</Link>
       </main>
     );
   }
@@ -171,7 +171,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
 
   const total = chapter.pages.length;
   const btn = 'flex items-center justify-center py-2.5 rounded-lg text-sm font-medium transition-colors';
-  const opt = (on: boolean) => `flex-1 py-2.5 rounded-lg text-sm font-medium ${on ? 'bg-emerald-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`;
+  const opt = (on: boolean) => `flex-1 py-2.5 rounded-lg text-sm font-medium ${on ? 'bg-accent text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'}`;
 
   return (
     <main className="min-h-screen bg-[#050505] text-white relative">
@@ -190,14 +190,14 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
             chapter.pages.map((src, i) => <PageImage key={src} src={src} n={i + 1} eager={i < 3} />)
           )
         ) : (
-          <div className="relative z-40 mt-24 text-center p-6 bg-[#0a0a0c] border border-white/10 rounded-2xl max-w-md">
+          <div className="relative z-40 mt-24 text-center p-6 bg-[#0a0a0c] border border-white/10 rounded-lg max-w-md">
             <h2 className="text-xl font-bold mb-2">Pages are not available</h2>
             <p className="text-gray-400 text-sm mb-5">{chapter.pageError?.message || 'The source returned no images for this chapter.'}</p>
             {chapter.alternatives.length > 0 && (
               <div className="flex flex-col gap-2 mb-4">
                 <p className="text-sm text-gray-300">Read this chapter on another source:</p>
                 {chapter.alternatives.map(a => (
-                  <Link key={a.id} href={`/comic/${comicId}/chapter/${a.id}`} className="bg-emerald-600 hover:bg-emerald-500 rounded-lg py-2 font-semibold">{a.name}</Link>
+                  <Link key={a.id} href={`/comic/${comicId}/chapter/${a.id}`} className="bg-accent hover:bg-accent-strong rounded-lg py-2 font-semibold text-white">{a.name}</Link>
                 ))}
               </div>
             )}
@@ -208,7 +208,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
         {total > 0 && mode === 'long_strip' && (
           <div className="relative z-40 w-full p-6 flex flex-col items-center gap-3">
             {chapter.nextChapterId ? (
-              <Link href={`/comic/${comicId}/chapter/${chapter.nextChapterId}`} className="w-full max-w-sm text-center bg-emerald-600 hover:bg-emerald-500 rounded-xl py-4 font-bold">
+              <Link href={`/comic/${comicId}/chapter/${chapter.nextChapterId}`} className="w-full max-w-sm text-center bg-accent hover:bg-accent-strong rounded-md py-4 font-bold text-white">
                 Next chapter →
               </Link>
             ) : (
@@ -221,7 +221,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
       {/* Top bar */}
       <div className={`fixed top-0 w-full z-50 bg-[#0a0a0c]/85 backdrop-blur-xl border-b border-white/5 transition-transform ${showUI ? '' : '-translate-y-full'}`}>
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
-          <Link href={`/comic/${comicId}`} className="text-gray-300 hover:text-emerald-400 shrink-0" aria-label="Back to comic">←</Link>
+          <Link href={`/comic/${comicId}`} className="text-gray-300 hover:text-accent shrink-0" aria-label="Back to comic">←</Link>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-bold truncate">{chapter.comic.title}</p>
             <p className="text-xs text-gray-400 truncate">{chapterLabel(chapter)} · {chapter.source.name}{total ? ` · ${page + 1}/${total}` : ''}</p>
@@ -234,7 +234,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
             </select>
           )}
         </div>
-        {total > 0 && <div className="h-0.5 bg-emerald-500 transition-all" style={{ width: `${((page + 1) / total) * 100}%` }} />}
+        {total > 0 && <div className="h-0.5 bg-accent transition-all text-white" style={{ width: `${((page + 1) / total) * 100}%` }} />}
       </div>
 
       {/* Bottom bar */}
@@ -242,23 +242,23 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
         <div className="flex items-center gap-2 max-w-3xl mx-auto">
           <button onClick={() => goChapter(chapter.prevChapterId)} disabled={!chapter.prevChapterId} className={`${btn} px-4 bg-white/5 hover:bg-white/10 disabled:opacity-40`}>←<span className="hidden sm:inline">&nbsp;Prev</span></button>
           <button onClick={() => setShowList(true)} className={`${btn} flex-1 min-w-0 px-3 bg-white/5 hover:bg-white/10`}><span className="truncate">{chapterLabel(chapter)}</span> ▾</button>
-          <button onClick={() => goChapter(chapter.nextChapterId)} disabled={!chapter.nextChapterId} className={`${btn} px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:bg-white/5`}><span className="hidden sm:inline">Next&nbsp;</span>→</button>
+          <button onClick={() => goChapter(chapter.nextChapterId)} disabled={!chapter.nextChapterId} className={`${btn} px-4 bg-accent hover:bg-accent-strong disabled:opacity-40 disabled:bg-white/5 text-white`}><span className="hidden sm:inline">Next&nbsp;</span>→</button>
           <button onClick={() => setShowSettings(true)} className={`${btn} px-3 bg-white/5 hover:bg-white/10`} aria-label="Reader settings">⚙</button>
         </div>
       </div>
 
       {showList && (
         <div className="fixed inset-0 z-[100] bg-black/80 flex justify-center items-end sm:items-center p-4" onClick={() => setShowList(false)}>
-          <div className="bg-[#0a0a0c] border border-white/10 w-full max-w-md max-h-[70vh] rounded-2xl flex flex-col" onClick={e => e.stopPropagation()} role="dialog" aria-label="Chapters">
+          <div className="bg-[#0a0a0c] border border-white/10 w-full max-w-md max-h-[70vh] rounded-lg flex flex-col" onClick={e => e.stopPropagation()} role="dialog" aria-label="Chapters">
             <div className="p-4 border-b border-white/10 flex justify-between items-center">
-              <h3 className="font-bold text-emerald-400">Chapters · {chapter.source.name}</h3>
+              <h3 className="font-bold text-accent">Chapters · {chapter.source.name}</h3>
               <button onClick={() => setShowList(false)} aria-label="Close" className="text-gray-400 hover:text-white">✕</button>
             </div>
             <div className="overflow-y-auto p-3 flex flex-col gap-1.5">
               {allChapters.map(c => (
                 <Link key={c.id} href={`/comic/${comicId}/chapter/${c.id}`} onClick={() => setShowList(false)}
                   ref={c.id === chapter.id ? el => el?.scrollIntoView({ block: 'center' }) : undefined}
-                  className={`p-3 rounded-xl ${c.id === chapter.id ? 'bg-emerald-500/20 text-emerald-400' : 'bg-white/5 hover:bg-white/10 text-gray-300'}`}>
+                  className={`p-3 rounded-md ${c.id === chapter.id ? 'bg-accent-soft text-accent' : 'bg-white/5 hover:bg-white/10 text-gray-300'}`}>
                   {chapterLabel(c)}
                 </Link>
               ))}
@@ -269,13 +269,13 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
 
       {showSettings && (
         <div className="fixed inset-0 z-[100] bg-black/80 flex justify-center items-end sm:items-center p-4" onClick={() => setShowSettings(false)}>
-          <div className="bg-[#0a0a0c] border border-white/10 w-full max-w-sm rounded-2xl p-5 flex flex-col gap-5" onClick={e => e.stopPropagation()} role="dialog" aria-label="Reader settings">
+          <div className="bg-[#0a0a0c] border border-white/10 w-full max-w-sm rounded-lg p-5 flex flex-col gap-5" onClick={e => e.stopPropagation()} role="dialog" aria-label="Reader settings">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-emerald-400">Reader settings</h3>
+              <h3 className="font-bold text-accent">Reader settings</h3>
               <button onClick={() => setShowSettings(false)} aria-label="Close" className="text-gray-400 hover:text-white">✕</button>
             </div>
             <div>
-              <p className="text-xs font-bold text-gray-400 mb-2 uppercase">Reading mode</p>
+              <p className="text-xs font-bold text-gray-400 mb-2">Reading mode</p>
               <div className="flex gap-2">
                 <button onClick={() => changeMode('long_strip')} className={opt(mode === 'long_strip')}>Long strip</button>
                 <button onClick={() => changeMode('single_page')} className={opt(mode === 'single_page')}>Single page</button>
@@ -283,7 +283,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
             </div>
             {mode === 'single_page' && (
               <div>
-                <p className="text-xs font-bold text-gray-400 mb-2 uppercase">Page direction</p>
+                <p className="text-xs font-bold text-gray-400 mb-2">Page direction</p>
                 <div className="flex gap-2">
                   <button onClick={() => changeDirection('ltr')} className={opt(direction === 'ltr')}>Left → right</button>
                   <button onClick={() => changeDirection('rtl')} className={opt(direction === 'rtl')}>Right → left (manga)</button>
@@ -291,7 +291,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
               </div>
             )}
             <div>
-              <p className="text-xs font-bold text-gray-400 mb-2 uppercase">Image width</p>
+              <p className="text-xs font-bold text-gray-400 mb-2">Image width</p>
               <div className="flex gap-2">
                 {WIDTHS.map(([w, l]) => <button key={w} onClick={() => changeWidth(w)} className={opt(width === w)}>{l}</button>)}
               </div>

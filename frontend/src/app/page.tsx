@@ -13,7 +13,7 @@ type Recent = { comicId: number; chapterId: number; chapterNumber: number; chapt
 const SORTS = [['latest', 'Latest update'], ['popular', 'Popular'], ['rating', 'Top rated'], ['new', 'Newly added'], ['title', 'A–Z']];
 const STATUSES = ['Ongoing', 'Completed', 'Hiatus'];
 const TYPES = ['Manhwa', 'Manga', 'Manhua'];
-const select = 'bg-[#1a1a24] border border-white/10 text-white text-sm rounded-lg p-2.5 outline-none cursor-pointer hover:border-emerald-500/50 focus:border-emerald-500';
+const select = 'min-w-0 bg-surface border border-line text-ink text-sm rounded-lg p-2.5 outline-none cursor-pointer hover:border-accent focus:border-accent';
 
 function ContinueReading() {
   const { user, token } = useAuth();
@@ -35,18 +35,18 @@ function ContinueReading() {
   return (
     <section className="mb-12">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-2xl font-bold text-white">Continue Reading</h2>
-        <Link href="/history" className="text-emerald-400 hover:text-emerald-300 text-sm font-bold">View all →</Link>
+        <h2 className="text-2xl font-bold text-ink">Continue Reading</h2>
+        <Link href="/history" className="text-accent hover:text-accent text-sm font-bold">View all →</Link>
       </div>
       <div className="flex overflow-x-auto gap-4 pb-4 snap-x custom-scrollbar-x">
         {items.map(r => (
           <Link key={r.comicId} href={`/comic/${r.comicId}/chapter/${r.chapterId}`}
-            className="snap-start shrink-0 w-[260px] flex gap-3 bg-white/5 border border-white/5 hover:border-emerald-500/30 rounded-xl p-3 transition-colors items-center">
-            <img src={img(r.coverUrl)} alt="" className="w-14 h-20 shrink-0 rounded-lg object-cover bg-white/5" />
+            className="snap-start shrink-0 w-[260px] flex gap-3 bg-surface border border-line hover:border-accent rounded-md p-3 transition-colors items-center">
+            <img src={img(r.coverUrl)} alt="" className="w-14 h-20 shrink-0 rounded-lg object-cover bg-surface" />
             <div className="min-w-0">
-              <h3 className="font-bold text-white text-sm line-clamp-2">{r.title}</h3>
-              <p className="text-emerald-400 text-xs font-semibold mt-1">Ch. {r.chapterNumber}</p>
-              <p className="text-gray-500 text-xs">{timeAgo(r.updatedAt)}</p>
+              <h3 className="font-bold text-ink text-sm line-clamp-2">{r.title}</h3>
+              <p className="text-accent text-xs font-semibold mt-1">Ch. {r.chapterNumber}</p>
+              <p className="text-muted text-xs">{timeAgo(r.updatedAt)}</p>
             </div>
           </Link>
         ))}
@@ -61,7 +61,7 @@ function Trending() {
   if (!items.length) return null;
   return (
     <section className="mb-12">
-      <h2 className="text-2xl font-bold text-white mb-4">Trending this week</h2>
+      <h2 className="text-2xl font-bold text-ink mb-4">Trending this week</h2>
       <div className="flex overflow-x-auto gap-4 pb-4 snap-x custom-scrollbar-x">
         {items.map(c => <div key={c.id} className="snap-start shrink-0 w-36"><ComicCard comic={c} /></div>)}
       </div>
@@ -81,6 +81,7 @@ function Library() {
   const selectedSources = (searchParams.get('source') || '').split(',').filter(Boolean);
 
   const [sources, setSources] = useState<SourceRef[]>([]);
+  const [genres, setGenres] = useState<string[]>([]);
   const query = searchParams.toString();
   const [result, setResult] = useState<{ query: string; page?: Page<Comic>; error?: string } | null>(null);
   const loading = result?.query !== query;
@@ -88,7 +89,10 @@ function Library() {
   const meta = result?.page?.meta || null;
   const error = result?.error || '';
 
-  useEffect(() => { api<SourceRef[]>('/sources').then(setSources).catch(() => {}); }, []);
+  useEffect(() => {
+    api<SourceRef[]>('/sources').then(setSources).catch(() => {});
+    api<string[]>('/comics/genres').then(setGenres).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(query);
@@ -118,24 +122,29 @@ function Library() {
       <div className="mb-6 flex flex-col gap-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
-            <h1 className="text-3xl font-bold text-white">{heading}</h1>
-            {meta && <p className="text-gray-400 text-sm mt-1">{meta.total.toLocaleString()} comics</p>}
+            <h1 className="text-3xl font-bold text-ink">{heading}</h1>
+            {meta && <p className="text-muted text-sm mt-1">{meta.total.toLocaleString()} comics</p>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
           <button onClick={() => setParam('source', '')}
-            className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${!selectedSources.length ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-white/5 border-white/10 text-gray-300 hover:border-emerald-500/50'}`}>
+            className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${!selectedSources.length ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
             All sources
           </button>
           {sources.map(s => (
             <button key={s.key} onClick={() => toggleSource(s.key)} aria-pressed={selectedSources.includes(s.key)}
-              className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${selectedSources.includes(s.key) ? 'bg-emerald-600 border-emerald-500 text-white' : 'bg-white/5 border-white/10 text-gray-300 hover:border-emerald-500/50'}`}>
+              className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${selectedSources.includes(s.key) ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
               {s.name}
             </button>
           ))}
-          <div className="flex gap-2 ml-auto flex-wrap">
+          <div className="grid grid-cols-2 w-full gap-2 sm:flex sm:w-auto sm:ml-auto">
             <select aria-label="Sort" className={select} value={sort} onChange={e => setParam('sort', e.target.value === 'latest' ? '' : e.target.value)}>
               {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <select aria-label="Genre" className={select} value={genre} onChange={e => setParam('genre', e.target.value)}>
+              <option value="">Any genre</option>
+              {genre && !genres.includes(genre) && <option value={genre}>{genre}</option>}
+              {genres.map(g => <option key={g}>{g}</option>)}
             </select>
             <select aria-label="Status" className={select} value={status} onChange={e => setParam('status', e.target.value)}>
               <option value="">Any status</option>
@@ -150,10 +159,10 @@ function Library() {
       </div>
 
       {error && !loading ? (
-        <p className="text-center py-20 text-red-400">{error}</p>
+        <p className="text-center py-20 text-red-700">{error}</p>
       ) : loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">
-          {Array.from({ length: 12 }).map((_, i) => <div key={i} className="aspect-[2/3] rounded-xl bg-white/5 animate-pulse" />)}
+          {Array.from({ length: 12 }).map((_, i) => <div key={i} className="aspect-[2/3] rounded-md bg-surface animate-pulse" />)}
         </div>
       ) : comics.length ? (
         <>
@@ -163,17 +172,17 @@ function Library() {
           {meta && meta.totalPages > 1 && (
             <nav className="flex justify-center items-center gap-4 mt-12" aria-label="Pagination">
               <button onClick={() => setParam('page', String(page - 1))} disabled={page <= 1}
-                className="px-5 py-2 bg-white/5 hover:bg-white/10 disabled:opacity-40 rounded-xl border border-white/10">← Prev</button>
-              <span className="text-gray-400 text-sm">Page {page} of {meta.totalPages}</span>
+                className="px-5 py-2 bg-surface hover:bg-line/60 disabled:opacity-40 rounded-md border border-line">← Prev</button>
+              <span className="text-muted text-sm">Page {page} of {meta.totalPages}</span>
               <button onClick={() => setParam('page', String(page + 1))} disabled={page >= meta.totalPages}
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 rounded-xl">Next →</button>
+                className="px-5 py-2 bg-accent hover:bg-accent-strong disabled:opacity-40 rounded-md text-white">Next →</button>
             </nav>
           )}
         </>
       ) : (
-        <div className="text-center py-20 bg-white/5 rounded-2xl border border-white/10">
-          <p className="text-gray-300 text-lg mb-2">No comics found.</p>
-          <p className="text-gray-500 text-sm">Try another title or remove some filters.</p>
+        <div className="text-center py-20 bg-surface rounded-lg border border-line">
+          <p className="text-ink text-lg mb-2">No comics found.</p>
+          <p className="text-muted text-sm">Try another title or remove some filters.</p>
         </div>
       )}
     </>
@@ -182,7 +191,7 @@ function Library() {
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-[#0a0a0c] text-white pt-28 md:pt-24">
+    <main className="min-h-screen bg-paper text-ink pt-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
         <Suspense fallback={null}>
           <Library />

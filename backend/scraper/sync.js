@@ -45,6 +45,49 @@ async function findOrCreateComic(sourceId, { title, coverUrl }) {
     return comic.id;
 }
 
+/** Move everything of comic `from` into `into` and delete `from`. Returns false if both have an entry from one source. */
+export async function mergeComics(from, into) {
+    const [a, b] = await Promise.all([from, into].map(id => prisma.comic.findUnique({ where: { id }, include: { sources: true } })));
+    if (!a || !b) return null;
+    if (a.sources.some(s => b.sources.some(t => t.sourceId === s.sourceId))) return false;
+    await prisma.$transaction([
+        prisma.sourceComic.updateMany({ where: { comicId: from }, data: { comicId: into } }),
+        prisma.$executeRaw`INSERT INTO "Bookmark" ("userId", "comicId", "createdAt") SELECT "userId", ${into}, "createdAt" FROM "Bookmark" WHERE "comicId" = ${from} ON CONFLICT DO NOTHING`,
+        prisma.$executeRaw`INSERT INTO "ReadingProgress" ("userId", "comicId", "chapterId", "chapterNumber", "pageNumber", "updatedAt") SELECT "userId", ${into}, "chapterId", "chapterNumber", "pageNumber", "updatedAt" FROM "ReadingProgress" WHERE "comicId" = ${from} ON CONFLICT DO NOTHING`,
+        prisma.readingHistory.updateMany({ where: { comicId: from }, data: { comicId: into } }),
+        prisma.comic.update({
+            where: { id: into },
+            data: {
+                matchKeys: [...new Set([...b.matchKeys, ...a.matchKeys])],
+                altTitles: [...new Set([...b.altTitles, a.title, ...a.altTitles])].filter(t => t !== b.title),
+                genres: [...new Set([...b.genres, ...a.genres])],
+                latestChapter: Math.max(a.latestChapter ?? 0, b.latestChapter ?? 0) || null,
+                lastChapterAt: [a.lastChapterAt, b.lastChapterAt].filter(Boolean).sort((x, y) => y - x)[0] || null,
+                description: b.description || a.description,
+                coverUrl: b.coverUrl || a.coverUrl,
+            },
+        }),
+        prisma.comic.delete({ where: { id: from } }),
+    ]);
+    return true;
+}
+
+/** After alt titles arrive, link comics that turn out to be the same work. The older comic id is kept. */
+async function relinkByKeys(comicId) {
+    const c = await prisma.comic.findUnique({ where: { id: comicId }, include: { sources: { select: { sourceId: true } } } });
+    if (!c || c.noAutoMerge || !c.matchKeys.length) return comicId;
+    const others = await prisma.comic.findMany({
+        where: {
+            id: { not: comicId }, noAutoMerge: false, matchKeys: { hasSome: c.matchKeys },
+            sources: { none: { sourceId: { in: c.sources.map(s => s.sourceId) } } },
+        },
+        orderBy: { id: 'asc' }, take: 1, select: { id: true },
+    });
+    if (!others.length) return comicId;
+    const [keep, drop] = [comicId, others[0].id].sort((x, y) => x - y);
+    return (await mergeComics(drop, keep)) ? keep : comicId;
+}
+
 /** Store one listing page. Marks entries whose listing changed so the worker refreshes them. */
 export async function ingestListing(source, items) {
     const existing = await prisma.sourceComic.findMany({
@@ -132,7 +175,8 @@ export async function syncSourceComic(sourceComicId) {
             ...(newestDate && (!c.lastChapterAt || newestDate > c.lastChapterAt) ? { lastChapterAt: newestDate } : {}),
         },
     });
-    return { newChapters: fresh.length };
+    const comicId = await relinkByKeys(c.id);
+    return { newChapters: fresh.length, comicId };
 }
 
 const inflightComic = new Map();
@@ -148,16 +192,18 @@ export function syncComicIfStale(comicId) {
             },
             include: { source: true },
         });
-        let newChapters = 0;
+        let newChapters = 0, mergedInto = comicId;
         for (const sc of stale) {
             if (isBlocked(sc.source)) continue;
             try {
-                newChapters += (await syncSourceComic(sc.id)).newChapters;
+                const r = await syncSourceComic(sc.id);
+                newChapters += r.newChapters;
+                mergedInto = r.comicId;
             } catch (e) {
                 console.warn(`[sync] comic ${comicId} via ${sc.source.key}: ${e.type || ''} ${e.message}`);
             }
         }
-        return { newChapters };
+        return { newChapters, comicId: mergedInto };
     })().finally(() => inflightComic.delete(comicId));
     inflightComic.set(comicId, run);
     return run;

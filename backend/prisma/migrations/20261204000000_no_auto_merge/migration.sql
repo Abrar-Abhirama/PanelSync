@@ -1,0 +1,1 @@
+ALTER TABLE "Comic" ADD COLUMN "noAutoMerge" BOOLEAN NOT NULL DEFAULT false;

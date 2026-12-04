@@ -37,40 +37,40 @@ export default function HistoryPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#0a0a0c] text-white pt-28 md:pt-24">
+    <main className="min-h-screen bg-paper text-ink pt-8">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-16">
         <div className="flex items-end justify-between mb-8 gap-3">
           <div>
             <h1 className="text-3xl font-bold">History</h1>
-            {!user && <p className="text-gray-400 text-sm mt-1">Saved in this browser. Log in to keep it on every device.</p>}
+            {!user && <p className="text-muted text-sm mt-1">Saved in this browser. Log in to keep it on every device.</p>}
           </div>
           {rows && rows.length > 0 && (
-            <button onClick={clear} className="text-sm text-red-400 hover:text-red-300 border border-red-500/30 px-4 py-2 rounded-lg">Clear history</button>
+            <button onClick={clear} className="text-sm text-red-700 hover:text-red-700 border border-red-500/30 px-4 py-2 rounded-lg">Clear history</button>
           )}
         </div>
 
         {rows === null ? (
-          <div className="h-40 rounded-xl bg-white/5 animate-pulse" />
+          <div className="h-40 rounded-md bg-surface animate-pulse" />
         ) : rows.length ? (
           <ul className="flex flex-col gap-3">
             {rows.map(r => (
               <li key={r.comicId}>
-                <Link href={`/comic/${r.comicId}/chapter/${r.chapterId}`} className="flex gap-4 items-center bg-white/5 border border-white/5 hover:border-emerald-500/30 rounded-xl p-3">
-                  <img src={img(r.coverUrl)} alt="" className="w-14 h-20 object-cover rounded-lg bg-white/5 shrink-0" />
+                <Link href={`/comic/${r.comicId}/chapter/${r.chapterId}`} className="flex gap-4 items-center bg-surface border border-line hover:border-accent rounded-md p-3">
+                  <img src={img(r.coverUrl)} alt="" className="w-14 h-20 object-cover rounded-lg bg-surface shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="font-bold truncate">{r.title}</p>
-                    <p className="text-sm text-emerald-400">Chapter {r.chapterNumber} · page {r.pageNumber}</p>
+                    <p className="text-sm text-accent">Chapter {r.chapterNumber} · page {r.pageNumber}</p>
                     {r.latestChapter != null && r.latestChapter > r.chapterNumber && (
-                      <p className="text-xs text-gray-400">{Math.round((r.latestChapter - r.chapterNumber) * 10) / 10} chapters behind</p>
+                      <p className="text-xs text-muted">{Math.round((r.latestChapter - r.chapterNumber) * 10) / 10} chapters behind</p>
                     )}
                   </div>
-                  <span className="text-xs text-gray-500 shrink-0">{timeAgo(r.when)}</span>
+                  <span className="text-xs text-muted shrink-0">{timeAgo(r.when)}</span>
                 </Link>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-center py-20 text-gray-400 bg-white/5 rounded-2xl border border-white/10">Nothing read yet.</p>
+          <p className="text-center py-20 text-muted bg-surface rounded-lg border border-line">Nothing read yet.</p>
         )}
       </div>
     </main>
