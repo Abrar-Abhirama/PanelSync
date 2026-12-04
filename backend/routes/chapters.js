@@ -26,7 +26,7 @@ router.get('/:id', async (req, res) => {
         // Same chapter on other sources, offered when this one is broken.
         prisma.chapter.findMany({
             where: { number: ch.number, id: { not: ch.id }, sourceComic: { comicId: sc.comicId, source: { enabled: true } } },
-            select: { id: true, sourceComic: { select: { source: { select: { key: true, name: true } } } } },
+            select: { id: true, sourceComic: { select: { source: { select: { key: true, name: true, language: true } } } } },
         }),
     ]);
 

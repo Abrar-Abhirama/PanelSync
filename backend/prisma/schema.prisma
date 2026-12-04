@@ -24,6 +24,7 @@ model Source {
   id              Int           @id @default(autoincrement())
   key             String        @unique // "asura", "vortex", "mangadex"
   name            String
+  language        String        @default("en") // ISO 639-1 of its translations: "en", "id"
   enabled         Boolean       @default(true)
   priority        Int           @default(0) // higher = preferred default source
   health          String        @default("UNKNOWN") // UNKNOWN | OK | BLOCKED | BROKEN

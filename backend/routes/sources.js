@@ -7,7 +7,7 @@ router.get('/', async (_req, res) => {
     const sources = await prisma.source.findMany({
         where: { enabled: true },
         orderBy: { priority: 'desc' },
-        select: { key: true, name: true, health: true, lastOkAt: true, _count: { select: { sourceComics: true } } },
+        select: { key: true, name: true, language: true, health: true, lastOkAt: true, _count: { select: { sourceComics: true } } },
     });
     res.json(sources.map(({ _count, ...s }) => ({ ...s, comics: _count.sourceComics })));
 });

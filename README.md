@@ -1,7 +1,8 @@
 # Comicly (PanelSync)
 
-Reads comics from several scanlation sites in one place. One comic can come from several sources;
-the reader picks the source, progress follows the chapter number across sources.
+Reads comics from several scanlation sites in one place. One comic can come from several sources,
+in several languages (each source has one language: Vortex English, KomikIndo Indonesian); the library
+filters by language and source, the reader picks the source, progress follows the chapter number across sources.
 
 ```
 Browser ──► Next.js (frontend/, :3000) ──/api/* rewrite──► Express API (backend/, :5000) ──► Postgres
@@ -53,5 +54,6 @@ npm run check:sources                      # live: 1 listing, 1 comic, 1 chapter
 1. `backend/scraper/sources/<key>.js` with the same shape as `vortex.js` (JSON API) or `asura.js` (HTML).
 2. Add it to `registry.js`.
 3. Save real responses under `scraper/sources/__fixtures__/<key>/` and add a test in `backend/test/scraper.test.js`.
-4. Insert the row: `INSERT INTO "Source" (key, name, priority) VALUES ('<key>', '<Name>', 5);`
+4. Insert the row in a migration: `INSERT INTO "Source" (key, name, language, priority) VALUES ('<key>', '<Name>', 'en', 5);`
+   (`language` is the ISO 639-1 code; add its display name to `LANGUAGES` in `frontend/src/app/lib/api.ts`).
 5. `npm run check:sources -- <key>`.

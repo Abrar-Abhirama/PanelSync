@@ -36,7 +36,10 @@ export function timeAgo(date?: string | null) {
 
 export const chapterLabel = (c: { number: number; title?: string | null }) => c.title || `Chapter ${c.number}`;
 
-export type SourceRef = { key: string; name: string };
+export type SourceRef = { key: string; name: string; language: string };
+
+const LANGUAGES: Record<string, string> = { en: 'English', id: 'Indonesian' };
+export const languageName = (code: string) => LANGUAGES[code] || code.toUpperCase();
 export type RecentRead = {
   chapterId: number; chapterNumber: number; pageNumber: number; updatedAt: string; chapterTitle: string | null;
   comic: { id: number; title: string; coverUrl: string | null; latestChapter: number | null };

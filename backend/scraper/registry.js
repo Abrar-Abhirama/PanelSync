@@ -1,9 +1,10 @@
 import asura from './sources/asura.js';
 import vortex from './sources/vortex.js';
 import mangadex from './sources/mangadex.js';
+import komikindo from './sources/komikindo.js';
 
 // Add a site: write scraper/sources/<key>.js, list it here, insert a Source row (admin or migration).
-export const adapters = { asura, vortex, mangadex };
+export const adapters = { asura, vortex, mangadex, komikindo };
 
 export function adapterFor(key) {
     const a = adapters[key];
@@ -18,5 +19,6 @@ export function adapterForImage(url) {
     let u;
     try { u = new URL(url); } catch { return null; }
     if (u.protocol !== 'https:') return null;
-    return Object.values(adapters).find(a => a.imageHosts.some(h => hostMatches(u.hostname, h))) || null;
+    return Object.values(adapters).find(a =>
+        a.imageHosts.some(h => hostMatches(u.hostname, h)) || a.allowsImageHost?.(u.hostname)) || null;
 }

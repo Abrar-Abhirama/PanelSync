@@ -18,7 +18,7 @@ const list = v => (typeof v === 'string' ? v.split(',').map(s => s.trim()).filte
 export const comicCard = {
     id: true, title: true, coverUrl: true, rating: true, status: true, type: true,
     latestChapter: true, lastChapterAt: true,
-    sources: { select: { source: { select: { key: true, name: true } } } },
+    sources: { select: { source: { select: { key: true, name: true, language: true } } } },
 };
 export const flattenSources = c => ({ ...c, sources: c.sources.map(s => s.source) });
 
@@ -37,8 +37,12 @@ router.get('/', async (req, res) => {
     }
     const genres = list(req.query.genre);
     if (genres.length) where.genres = { hasEvery: genres };
+    // Source and language filter the same entry: "lang=id&source=a,b" = an Indonesian entry from a or b.
     const sources = list(req.query.source);
-    if (sources.length) where.sources = { some: { source: { key: { in: sources } } } };
+    const langs = list(req.query.lang);
+    if (sources.length || langs.length) {
+        where.sources = { some: { source: { ...(sources.length && { key: { in: sources } }), ...(langs.length && { language: { in: langs } }) } } };
+    }
     if (typeof req.query.status === 'string' && req.query.status) where.status = { equals: req.query.status, mode: 'insensitive' };
     if (typeof req.query.type === 'string' && req.query.type) where.type = { equals: req.query.type, mode: 'insensitive' };
 
@@ -118,6 +122,7 @@ router.get('/:id', async (req, res) => {
             .map(sc => ({
                 key: sc.source.key,
                 name: sc.source.name,
+                language: sc.source.language,
                 health: sc.source.health,
                 url: sc.url,
                 latestChapter: sc.latestChapter,

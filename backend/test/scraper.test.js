@@ -7,6 +7,7 @@ import { validateListing, validateComic, validatePages } from '../scraper/valida
 import { adapterForImage } from '../scraper/registry.js';
 import vortex from '../scraper/sources/vortex.js';
 import mangadex from '../scraper/sources/mangadex.js';
+import komikindo, { chapterNumber } from '../scraper/sources/komikindo.js';
 import { parseBrowse } from '../scraper/sources/asura.js';
 import { fixture, fakeNetwork } from './helpers.js';
 
@@ -65,6 +66,40 @@ test('vortex adapter maps the API and skips paid chapters', async () => {
     const pages = validatePages(await vortex.getPages({ sourceComicId: '278', sourceChapterId: '50556' }));
     assert.equal(pages.length, 3);
     assert.ok(pages[0].startsWith('https://storage.vortexscans.org/'));
+});
+
+test('komikindo maps the WordPress API, skips ads, and lets the proxy fetch only mirrors it has seen', async () => {
+    const calls = fakeNetwork([
+        ['/wp/v2/manga?per_page=50&page=1&', ok(fixture('komikindo', 'list.json'))],
+        ['/wp/v2/manga?per_page=50&page=2&', { status: 400, body: '{"code":"rest_post_invalid_page_number"}' }],
+        ['/wp/v2/manga?slug=', ok(fixture('komikindo', 'manga.json'))],
+        ['/wp/v2/categories?slug=', ok(fixture('komikindo', 'categories.json'))],
+        ['/wp/v2/posts?categories=19032', ok(fixture('komikindo', 'chapters.json'))],
+        ['-chapter-108/', ok(fixture('komikindo', 'chapter.html'))],
+    ]);
+    const list = validateListing(await komikindo.browse(1));
+    assert.equal(list[0].sourceComicId, '803540-the-heavenly-demon-wants-a-quiet-life');
+    assert.ok(list[0].coverUrl.startsWith('https://komikindo.ch/wp-content/'));
+    assert.deepEqual(await komikindo.browse(2), []); // past the last page
+
+    const comic = validateComic(await komikindo.getComic('803540-the-heavenly-demon-wants-a-quiet-life'));
+    assert.equal(comic.title, 'The Heavenly Demon Wants A Quiet Life');
+    assert.equal(comic.type, undefined);
+    assert.ok(comic.genres.includes('Action') && comic.genres.includes('Martial Arts'));
+    assert.equal(comic.chapters.length, 8);
+    assert.match(comic.chapters[0].title, /^Chapter \d+/);
+    assert.ok(calls.some(u => u.includes('categories=19032&per_page=100&page=1')));
+
+    const mirror = 'https://bukansiapasiapa.lol/media/1/chapter-1/a.webp';
+    assert.equal(adapterForImage(mirror), null, 'unknown mirror before reading a chapter');
+    const pages = validatePages(await komikindo.getPages({ url: 'https://komikindo.ch/the-heavenly-demon-wants-a-quiet-life-chapter-108/' }));
+    assert.equal(pages.length, 4); // the ad GIF in the same container is skipped
+    assert.ok(pages.every(u => u.includes('/media/1948245/chapter-108/')));
+    assert.equal(adapterForImage(mirror), komikindo);
+
+    assert.equal(chapterNumber('x-chapter-10-5', ''), 10.5);
+    assert.equal(chapterNumber('x-chapter-7-end', ''), 7);
+    assert.equal(chapterNumber('x-special', 'X Chapter 3.5'), 3.5);
 });
 
 test('mangadex adapter maps the API, one chapter per number, temporary page urls', async () => {

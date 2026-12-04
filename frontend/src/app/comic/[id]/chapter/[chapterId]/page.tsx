@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '../../../../contexts/AuthContext';
-import { api, img, chapterLabel } from '../../../../lib/api';
+import { api, img, chapterLabel, languageName } from '../../../../lib/api';
 import { saveGuestProgress } from '../../../../lib/guest';
 
 type Chapter = {
@@ -12,7 +12,7 @@ type Chapter = {
   comic: { id: number; title: string; coverUrl: string | null };
   source: { key: string; name: string };
   prevChapterId: number | null; nextChapterId: number | null;
-  alternatives: { id: number; key: string; name: string }[];
+  alternatives: { id: number; key: string; name: string; language: string }[];
   pages: string[];
   pageError: { type: string; message: string } | null;
 };
@@ -197,7 +197,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
               <div className="flex flex-col gap-2 mb-4">
                 <p className="text-sm text-gray-300">Read this chapter on another source:</p>
                 {chapter.alternatives.map(a => (
-                  <Link key={a.id} href={`/comic/${comicId}/chapter/${a.id}`} className="bg-accent hover:bg-accent-strong rounded-lg py-2 font-semibold text-white">{a.name}</Link>
+                  <Link key={a.id} href={`/comic/${comicId}/chapter/${a.id}`} className="bg-accent hover:bg-accent-strong rounded-lg py-2 font-semibold text-white">{a.name} ({languageName(a.language)})</Link>
                 ))}
               </div>
             )}
@@ -230,7 +230,7 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
             <select aria-label="Switch source" value="" onChange={e => goChapter(Number(e.target.value))}
               className="bg-white/5 border border-white/10 rounded-lg text-xs p-1.5 max-w-[120px]">
               <option value="">Source…</option>
-              {chapter.alternatives.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              {chapter.alternatives.map(a => <option key={a.id} value={a.id}>{a.name} ({languageName(a.language)})</option>)}
             </select>
           )}
         </div>

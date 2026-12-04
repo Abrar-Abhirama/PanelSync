@@ -4,7 +4,7 @@ import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAuth } from './contexts/AuthContext';
-import { api, img, timeAgo, type ComicCard as Comic, type SourceRef, type RecentRead, type Page, errorMessage } from './lib/api';
+import { api, img, timeAgo, languageName, type ComicCard as Comic, type SourceRef, type RecentRead, type Page, errorMessage } from './lib/api';
 import { useGuest } from './lib/guest';
 import ComicCard from './components/ComicCard';
 
@@ -78,6 +78,7 @@ function Library() {
   const sort = searchParams.get('sort') || 'latest';
   const status = searchParams.get('status') || '';
   const type = searchParams.get('type') || '';
+  const lang = searchParams.get('lang') || '';
   const selectedSources = (searchParams.get('source') || '').split(',').filter(Boolean);
 
   const [sources, setSources] = useState<SourceRef[]>([]);
@@ -108,6 +109,15 @@ function Library() {
     if (key !== 'page') params.delete('page');
     router.push(`/?${params}`);
   };
+  const languages = [...new Set(sources.map(s => s.language))];
+  const shownSources = lang ? sources.filter(s => s.language === lang) : sources;
+  const setLang = (value: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (value) params.set('lang', value); else params.delete('lang');
+    params.delete('source'); // a picked source may not exist in the new language
+    params.delete('page');
+    router.push(`/?${params}`);
+  };
   const toggleSource = (key: string) => {
     const next = selectedSources.includes(key) ? selectedSources.filter(s => s !== key) : [...selectedSources, key];
     setParam('source', next.join(','));
@@ -126,12 +136,22 @@ function Library() {
             {meta && <p className="text-muted text-sm mt-1">{meta.total.toLocaleString()} comics</p>}
           </div>
         </div>
+        {languages.length > 1 && (
+          <div role="group" aria-label="Language" className="inline-flex self-start rounded-md border border-line bg-surface p-0.5">
+            {['', ...languages].map(l => (
+              <button key={l || 'all'} onClick={() => setLang(l)} aria-pressed={lang === l}
+                className={`px-3 py-1 rounded text-sm font-semibold ${lang === l ? 'bg-accent text-white' : 'text-muted hover:text-ink'}`}>
+                {l ? languageName(l) : 'All languages'}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 items-center">
           <button onClick={() => setParam('source', '')}
             className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${!selectedSources.length ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
             All sources
           </button>
-          {sources.map(s => (
+          {shownSources.map(s => (
             <button key={s.key} onClick={() => toggleSource(s.key)} aria-pressed={selectedSources.includes(s.key)}
               className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${selectedSources.includes(s.key) ? 'bg-accent border-accent text-white' : 'bg-surface border-line text-ink hover:border-accent'}`}>
               {s.name}
