@@ -8,6 +8,8 @@ import { adapterForImage } from '../scraper/registry.js';
 import vortex from '../scraper/sources/vortex.js';
 import mangadex from '../scraper/sources/mangadex.js';
 import komikindo, { chapterNumber } from '../scraper/sources/komikindo.js';
+import flame from '../scraper/sources/flame.js';
+import kiryuu from '../scraper/sources/kiryuu.js';
 import { parseBrowse } from '../scraper/sources/asura.js';
 import { fixture, fakeNetwork } from './helpers.js';
 
@@ -100,6 +102,62 @@ test('komikindo maps the WordPress API, skips ads, and lets the proxy fetch only
     assert.equal(chapterNumber('x-chapter-10-5', ''), 10.5);
     assert.equal(chapterNumber('x-chapter-7-end', ''), 7);
     assert.equal(chapterNumber('x-special', 'X Chapter 3.5'), 3.5);
+});
+
+test('flame reads the catalogue, marks series with a new chapter, and builds CDN page urls', async () => {
+    fakeNetwork([
+        ['flamecomics.xyz/browse', ok(fixture('flame', 'browse.html'))],
+        ['flamecomics.xyz/series/165/c4d31542ab40ff65', ok(fixture('flame', 'chapter.html'))],
+        ['flamecomics.xyz/series/165', ok(fixture('flame', 'series.html'))],
+        ['flamecomics.xyz/', ok(fixture('flame', 'home.html'))],
+    ]);
+    const list = validateListing(await flame.browse(1));
+    assert.deepEqual(list.map(c => c.sourceComicId), ['165', '99', '158']);
+    assert.ok(list[0].coverUrl.startsWith('https://cdn.flamecomics.xyz/uploads/images/series/165/'));
+    assert.ok(list.every(c => c.marker)); // a chapter token from "Latest", else e<last_edit>
+    assert.deepEqual(await flame.browse(2), []);
+
+    const comic = validateComic(await flame.getComic('165'));
+    assert.equal(comic.title, '30 Years Have Passed Since the Prologue');
+    assert.deepEqual(comic.altTitles, ['30 Years Since the Prologue']);
+    assert.equal(comic.type, 'Manhwa');
+    assert.equal(comic.chapters[0].number, 23);
+    assert.equal(comic.chapters[0].sourceChapterId, 'c4d31542ab40ff65');
+    assert.ok(!comic.description.includes('<p'));
+
+    const pages = validatePages(await flame.getPages({ sourceComicId: '165', sourceChapterId: 'c4d31542ab40ff65' }));
+    assert.equal(pages.length, 3);
+    assert.match(pages[0], /^https:\/\/cdn\.flamecomics\.xyz\/uploads\/images\/series\/165\/c4d31542ab40ff65\/30YRS-23-00\.jpg\?\d+$/);
+    assert.equal(adapterForImage(pages[0]), flame);
+});
+
+test('kiryuu finds the current domain via the portal, chapters from the series page, pages from the API', async () => {
+    const calls = fakeNetwork([
+        ['https://kiryuu.io', ok(fixture('kiryuu', 'portal.html'))],
+        ['/wp/v2/manga?per_page=50&page=1&', ok(fixture('kiryuu', 'list.json'))],
+        ['/wp/v2/manga?per_page=50&page=2&', { status: 400, body: '{"code":"rest_post_invalid_page_number"}' }],
+        ['/wp/v2/manga?slug=', ok(fixture('kiryuu', 'manga.json'))],
+        ['/wp/v2/chapter/847369', ok(fixture('kiryuu', 'chapter.json'))],
+        ['v7.kiryuu.to/manga/tonari-no-seki', ok(fixture('kiryuu', 'manga.html'))],
+    ]);
+    const list = validateListing(await kiryuu.browse(1));
+    assert.ok(calls.some(u => u.startsWith('https://v7.kiryuu.to/wp-json/wp/v2/manga?')));
+    assert.ok(list[0].marker);
+    assert.deepEqual(await kiryuu.browse(2), []);
+
+    const comic = validateComic(await kiryuu.getComic('tonari-no-seki-no-yatsu-ga-souiu-me-de-mitekuru'));
+    assert.equal(comic.type, 'Manga');
+    assert.equal(comic.status, 'Ongoing');
+    assert.deepEqual(comic.genres, ['Ecchi', 'Romance', 'School Life']);
+    assert.equal(comic.altTitles.length, 3);
+    assert.equal(comic.rating, 7);
+    assert.deepEqual(comic.chapters.map(c => [c.number, c.sourceChapterId]).slice(0, 1), [[120, '847369']]);
+    assert.ok(comic.chapters[0].releasedAt instanceof Date);
+
+    const pages = validatePages(await kiryuu.getPages({ sourceChapterId: '847369' }));
+    assert.equal(pages.length, 3);
+    assert.ok(pages.every(u => u.startsWith('https://cdn.kiryuu.io/')));
+    assert.equal(adapterForImage(pages[0]), kiryuu);
 });
 
 test('mangadex adapter maps the API, one chapter per number, temporary page urls', async () => {

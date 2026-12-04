@@ -2,9 +2,11 @@ import asura from './sources/asura.js';
 import vortex from './sources/vortex.js';
 import mangadex from './sources/mangadex.js';
 import komikindo from './sources/komikindo.js';
+import flame from './sources/flame.js';
+import kiryuu from './sources/kiryuu.js';
 
 // Add a site: write scraper/sources/<key>.js, list it here, insert a Source row (admin or migration).
-export const adapters = { asura, vortex, mangadex, komikindo };
+export const adapters = { asura, vortex, mangadex, komikindo, flame, kiryuu };
 
 export function adapterFor(key) {
     const a = adapters[key];

@@ -1,0 +1,120 @@
+[
+ {
+  "id": 535470,
+  "slug": "tonari-no-seki-no-yatsu-ga-souiu-me-de-mitekuru",
+  "link": "https://v7.kiryuu.to/manga/tonari-no-seki-no-yatsu-ga-souiu-me-de-mitekuru/",
+  "title": {
+   "rendered": "Tonari no Seki no Yatsu ga Souiu Me de Mitekuru"
+  },
+  "content": {
+   "rendered": "<p>Tentunya yang menonton bakal deg-degan, tapi apa yang ditonton juga merasakan hal yang sama..? Dipersembahkan oleh mmk dari ‘Love Comedy Quest’, komedi pendek masa kini dengan tema ‘tetangga sebelah’!</p>\n",
+   "protected": false
+  },
+  "yoast_head_json": {
+   "og_image": [
+    {
+     "width": 1448,
+     "height": 2048,
+     "url": "https://v7.kiryuu.to/wp-content/uploads/2024/09/image-2024-09-15-104239546-207452-hBZd2OyG.png",
+     "type": "image/png"
+    }
+   ]
+  },
+  "metadata": {
+   "meta": {
+    "alternative_title": "Tonari no Seki no Yatsu ga Eroi me de Mitekuru Hanashi, La persona de al lado me mira con esos ojos, La persona de al lado me mira con ojos pervertidos",
+    "released": "2024",
+    "score": "7.00",
+    "background": "",
+    "project": "",
+    "thumbnail": "https://v7.kiryuu.to/wp-content/uploads/2024/09/image-2024-09-15-104239546-207452-hBZd2OyG.png"
+   },
+   "tax": [
+    {
+     "term_id": 66,
+     "name": "Ecchi",
+     "slug": "ecchi",
+     "term_group": 0,
+     "term_taxonomy_id": 66,
+     "taxonomy": "genre",
+     "description": "",
+     "parent": 0,
+     "count": 1162,
+     "filter": "raw"
+    },
+    {
+     "term_id": 8683,
+     "name": "Manga",
+     "slug": "manga",
+     "term_group": 0,
+     "term_taxonomy_id": 8718,
+     "taxonomy": "type",
+     "description": "",
+     "parent": 0,
+     "count": 5541,
+     "filter": "raw"
+    },
+    {
+     "term_id": 14189,
+     "name": "mmk",
+     "slug": "mmk",
+     "term_group": 0,
+     "term_taxonomy_id": 14224,
+     "taxonomy": "series-author",
+     "description": "",
+     "parent": 0,
+     "count": 5,
+     "filter": "raw"
+    },
+    {
+     "term_id": 14190,
+     "name": "mmk",
+     "slug": "mmk",
+     "term_group": 0,
+     "term_taxonomy_id": 14225,
+     "taxonomy": "artist",
+     "description": "",
+     "parent": 0,
+     "count": 3,
+     "filter": "raw"
+    },
+    {
+     "term_id": 8684,
+     "name": "Ongoing",
+     "slug": "ongoing",
+     "term_group": 0,
+     "term_taxonomy_id": 8719,
+     "taxonomy": "status",
+     "description": "",
+     "parent": 0,
+     "count": 8845,
+     "filter": "raw"
+    },
+    {
+     "term_id": 8,
+     "name": "Romance",
+     "slug": "romance",
+     "term_group": 0,
+     "term_taxonomy_id": 8,
+     "taxonomy": "genre",
+     "description": "",
+     "parent": 0,
+     "count": 3873,
+     "filter": "raw"
+    },
+    {
+     "term_id": 12,
+     "name": "School Life",
+     "slug": "school-life",
+     "term_group": 0,
+     "term_taxonomy_id": 12,
+     "taxonomy": "genre",
+     "description": "",
+     "parent": 0,
+     "count": 1883,
+     "filter": "raw"
+    }
+   ]
+  }
+ }
+]
