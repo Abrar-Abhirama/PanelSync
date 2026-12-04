@@ -9,6 +9,7 @@ const MIN_DELAY = 2500; // Asura challenges bursts; stay slow
 const SELECTORS = {
     urlToken: 'meta[name="asura-url-token"]',
     grid: '#series-grid',
+    gridContainer: '#series-grid-container',
     card: '.series-card',
     cardLink: 'a[href*="/comics/"]',
     cardTitle: 'h3',
@@ -53,7 +54,11 @@ async function fetchComicPage(slug, path = '') {
 
 export function parseBrowse($) {
     const grid = $(SELECTORS.grid);
-    if (!grid.length) throw new ScrapeError('PARSE', 'asura browse: #series-grid missing');
+    if (!grid.length) {
+        // Past the last page Asura shows an empty-state message instead of the grid.
+        if (/No results found/i.test($(SELECTORS.gridContainer).text())) return [];
+        throw new ScrapeError('PARSE', 'asura browse: #series-grid missing');
+    }
     return grid.find(SELECTORS.card).toArray().map(el => {
         const $el = $(el);
         const href = $el.find(SELECTORS.cardLink).first().attr('href') || '';

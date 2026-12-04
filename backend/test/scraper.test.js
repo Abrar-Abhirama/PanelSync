@@ -39,7 +39,7 @@ test('asura browse parses cards and strips the rotating url token', () => {
     });
 });
 
-test('asura: empty grid is a valid end of list, missing grid is a layout change', () => {
+test('asura: the "No results found" page past the end is a valid end of list, missing grid is a layout change', () => {
     assert.deepEqual(parseBrowse(cheerio.load(fixture('asura', 'browse-empty.html'))), []);
     assert.throws(() => parseBrowse(cheerio.load('<html><body>redesigned</body></html>')), { type: 'PARSE' });
 });

@@ -1,5 +1,8 @@
 import { getJson } from '../http.js';
 
+// Their storage has file names with raw spaces ("The Executioner.webp").
+const safeUrl = u => (u ? u.replace(/ /g, '%20') : null);
+
 const API = 'https://api.vortexscans.org/api';
 const SITE = 'https://vortexscans.org';
 const MIN_DELAY = 800;
@@ -25,7 +28,7 @@ export default {
             .map(p => ({
                 sourceComicId: String(p.id),
                 title: title(p.postTitle),
-                coverUrl: p.featuredImage || null,
+                coverUrl: safeUrl(p.featuredImage),
                 url: `${SITE}/series/${p.slug}`,
                 marker: p.lastChapterAddedAt || String(p._count?.chapters ?? ''),
             }));
@@ -44,7 +47,7 @@ export default {
         return {
             title: title(post.postTitle),
             url: `${SITE}/series/${post.slug}`,
-            coverUrl: post.featuredImage || null,
+            coverUrl: safeUrl(post.featuredImage),
             description: post.postContent?.replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim() || null,
             author: post.author || null,
             artist: post.artist || null,
@@ -67,6 +70,6 @@ export default {
     async getPages(chapter) {
         const q = `mangaPostId=${encodeURIComponent(chapter.sourceComicId)}&chapterId=${encodeURIComponent(chapter.sourceChapterId)}`;
         const data = await getJson(`${API}/chapter?${q}`, { minDelayMs: MIN_DELAY });
-        return (data.chapter?.images || []).sort((a, b) => a.order - b.order).map(i => i.url);
+        return (data.chapter?.images || []).sort((a, b) => a.order - b.order).map(i => safeUrl(i.url));
     },
 };

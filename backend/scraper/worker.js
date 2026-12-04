@@ -12,9 +12,16 @@ const TICK = 1 * MIN;
 let stopping = false;
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { stopping = true; console.log('[worker] stopping after current step'); });
 
-async function lastRun(sourceId, kind) {
-    const r = await prisma.scrapeRun.findFirst({ where: { sourceId, kind, status: 'OK' }, orderBy: { startedAt: 'desc' } });
-    return r?.startedAt?.getTime() || 0;
+const RETRY_AFTER_FAIL = 30 * MIN;
+
+/** Due when the last OK run is older than `every`, but a failed run is not retried for 30 min (no hammering a broken site). */
+async function due(sourceId, kind, every) {
+    const [ok, any] = await Promise.all([
+        prisma.scrapeRun.findFirst({ where: { sourceId, kind, status: 'OK' }, orderBy: { startedAt: 'desc' } }),
+        prisma.scrapeRun.findFirst({ where: { sourceId, kind }, orderBy: { startedAt: 'desc' } }),
+    ]);
+    const now = Date.now();
+    return now - (ok?.startedAt.getTime() || 0) > every && now - (any?.startedAt.getTime() || 0) > RETRY_AFTER_FAIL;
 }
 
 async function tick() {
@@ -22,12 +29,11 @@ async function tick() {
     for (const source of sources) {
         if (stopping) return;
         if (isBlocked(source)) continue;
-        const now = Date.now();
         try {
-            if (now - await lastRun(source.id, 'full') > FULL_EVERY) {
+            if (await due(source.id, 'full', FULL_EVERY)) {
                 console.log(`[worker] ${source.key}: full crawl`);
                 console.log(`[worker] ${source.key}:`, await crawl(source, { kind: 'full' }));
-            } else if (source.syncRequestedAt || now - await lastRun(source.id, 'incremental') > INCREMENTAL_EVERY) {
+            } else if (source.syncRequestedAt || await due(source.id, 'incremental', INCREMENTAL_EVERY)) {
                 console.log(`[worker] ${source.key}: incremental crawl`);
                 console.log(`[worker] ${source.key}:`, await crawl(source, { kind: 'incremental', maxPages: 10, stopWhenUnchanged: true }));
             }
