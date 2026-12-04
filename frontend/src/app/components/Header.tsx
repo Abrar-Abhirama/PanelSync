@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../lib/api';
@@ -32,7 +32,6 @@ export default function Header() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
-  const [isTyping, setIsTyping] = useState(false);
   const [newCount, setNewCount] = useState(0);
 
   // Bookmarked comics with unread chapters. Re-checked on every navigation.
@@ -41,17 +40,20 @@ export default function Header() {
     api<{ count: number }>('/bookmarks/new-count', { token }).then(r => setNewCount(r.count)).catch(() => {});
   }, [token, pathname]);
 
-  // Live search, debounced.
-  useEffect(() => {
-    if (!isTyping) return;
-    const timer = setTimeout(() => {
+  // Live search, debounced. Navigates only from typing: an effect keyed on the URL would re-fire on every
+  // later navigation and bounce the user back to the library.
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onSearch = (value: string) => {
+    setSearchQuery(value);
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
       const params = new URLSearchParams(pathname === '/' ? searchParams.toString() : '');
-      if (searchQuery.trim()) params.set('q', searchQuery.trim()); else params.delete('q');
+      if (value.trim()) params.set('q', value.trim()); else params.delete('q');
       params.delete('page');
       router.push(`/?${params}`);
     }, 300);
-    return () => clearTimeout(timer);
-  }, [searchQuery, isTyping, router, searchParams, pathname]);
+  };
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
 
   if (pathname.includes('/chapter/')) return null; // the reader draws its own bars
 
@@ -66,7 +68,7 @@ export default function Header() {
           <input
             type="search"
             value={searchQuery}
-            onChange={e => { setSearchQuery(e.target.value); setIsTyping(true); }}
+            onChange={e => onSearch(e.target.value)}
             placeholder="Search titles"
             aria-label="Search titles"
             className="w-full h-9 rounded-md bg-surface border border-line px-3 text-sm text-ink placeholder:text-muted focus:outline-none focus:border-accent"
