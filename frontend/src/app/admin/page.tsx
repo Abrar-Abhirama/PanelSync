@@ -18,7 +18,7 @@ type SourceRefName = { key: string; name: string };
 type Call = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 type Act = (fn: () => Promise<unknown>, ok?: string) => void;
 
-const HEALTH: Record<string, string> = { OK: 'text-accent', BLOCKED: 'text-amber-700', BROKEN: 'text-red-700', UNKNOWN: 'text-muted' };
+const HEALTH: Record<string, string> = { OK: 'text-accent', BLOCKED: 'text-amber-700 dark:text-amber-400', BROKEN: 'text-red-700 dark:text-red-400', UNKNOWN: 'text-muted' };
 const card = 'bg-surface border border-line rounded-lg p-5';
 const btn = 'px-3 py-1.5 rounded-lg text-sm font-semibold border border-line bg-surface hover:bg-line/60 disabled:opacity-40';
 const input = 'bg-surface border border-line rounded-lg px-3 py-2 text-sm text-ink focus:outline-none focus:border-accent';
@@ -97,8 +97,8 @@ export default function AdminDashboard() {
                     </button>
                   </div>
                 </div>
-                {s.lastError && s.health !== 'OK' && <p className="text-xs text-red-700 bg-red-500/10 rounded-lg p-2 mb-3 break-all">{s.lastError}</p>}
-                {s.blockedUntil && new Date(s.blockedUntil) > new Date() && <p className="text-xs text-amber-700 mb-3">Paused until {new Date(s.blockedUntil).toLocaleTimeString()} after the site blocked us.</p>}
+                {s.lastError && s.health !== 'OK' && <p className="text-xs text-red-700 dark:text-red-400 bg-red-500/10 rounded-lg p-2 mb-3 break-all">{s.lastError}</p>}
+                {s.blockedUntil && new Date(s.blockedUntil) > new Date() && <p className="text-xs text-amber-700 dark:text-amber-400 mb-3">Paused until {new Date(s.blockedUntil).toLocaleTimeString()} after the site blocked us.</p>}
                 {s.runs.length > 0 && (
                   <table className="w-full text-xs text-left">
                     <thead className="text-muted"><tr><th className="py-1">Run</th><th>Status</th><th>Started</th><th>Seen</th><th>New</th><th>Error</th></tr></thead>
@@ -106,11 +106,11 @@ export default function AdminDashboard() {
                       {s.runs.map(r => (
                         <tr key={r.id} className="border-t border-line">
                           <td className="py-1">{r.kind}</td>
-                          <td className={r.status === 'OK' ? 'text-accent' : r.status === 'FAILED' ? 'text-red-700' : 'text-ink'}>{r.status}</td>
+                          <td className={r.status === 'OK' ? 'text-accent' : r.status === 'FAILED' ? 'text-red-700 dark:text-red-400' : 'text-ink'}>{r.status}</td>
                           <td>{timeAgo(r.startedAt)}</td>
                           <td>{r.itemsSeen}</td>
                           <td>{r.itemsNew}</td>
-                          <td className="text-red-700 truncate max-w-[280px]" title={r.error || ''}>{r.errorType}</td>
+                          <td className="text-red-700 dark:text-red-400 truncate max-w-[280px]" title={r.error || ''}>{r.errorType}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -122,7 +122,7 @@ export default function AdminDashboard() {
         </section>
 
         <section>
-          <h2 className="text-xl font-bold mb-4">Reports {reports.length > 0 && <span className="text-amber-700">({reports.length})</span>}</h2>
+          <h2 className="text-xl font-bold mb-4">Reports {reports.length > 0 && <span className="text-amber-700 dark:text-amber-400">({reports.length})</span>}</h2>
           {reports.length ? (
             <ul className="grid gap-2">
               {reports.map(r => (
@@ -178,7 +178,7 @@ function MergeTool({ call, onDone }: { call: Call; onDone: (m: string) => void }
             {c.sources.map(s => (
               <span key={s.id} className="text-xs bg-line/60 rounded px-2 py-0.5 flex items-center gap-1">
                 {s.source.name}
-                {c.sources.length > 1 && <button className="text-red-700 hover:text-red-700" title="Split this source into its own comic"
+                {c.sources.length > 1 && <button className="text-red-700 dark:text-red-400 hover:text-red-700 dark:hover:text-red-400" title="Split this source into its own comic"
                   onClick={() => run(call(`/source-comics/${s.id}/split`, 'POST'), `Split ${s.source.name} out`)}>✂</button>}
               </span>
             ))}
@@ -224,7 +224,7 @@ function UsersPanel({ users, me, call, act }: { users: User[]; me: number; call:
               <td className="text-muted">{new Date(u.createdAt).toLocaleDateString()}</td>
               <td className="text-right flex gap-2 justify-end py-2">
                 <button className={btn} onClick={() => { const p = prompt(`New password for ${u.username} (min 8)`); if (p) act(() => call(`/users/${u.id}`, 'PUT', { password: p }), 'Password reset'); }}>Reset password</button>
-                {u.id !== me && <button className={`${btn} text-red-700`} onClick={() => { if (confirm(`Delete ${u.username}?`)) act(() => call(`/users/${u.id}`, 'DELETE'), 'User deleted'); }}>Delete</button>}
+                {u.id !== me && <button className={`${btn} text-red-700 dark:text-red-400`} onClick={() => { if (confirm(`Delete ${u.username}?`)) act(() => call(`/users/${u.id}`, 'DELETE'), 'User deleted'); }}>Delete</button>}
               </td>
             </tr>
           ))}

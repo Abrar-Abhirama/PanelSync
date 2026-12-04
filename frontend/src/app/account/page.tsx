@@ -74,7 +74,7 @@ export default function AccountPage() {
             <p className="text-muted mb-8">Signed in as <span className="text-ink font-bold">{user.username}</span></p>
             <form onSubmit={submit} className="flex flex-col gap-4 bg-surface border border-line rounded-lg p-6">
               <h2 className="font-bold">Change password</h2>
-              {msg && <p role="status" className={msg.ok ? 'text-accent text-sm' : 'text-red-700 text-sm'}>{msg.text}</p>}
+              {msg && <p role="status" className={msg.ok ? 'text-accent text-sm' : 'text-red-700 dark:text-red-400 text-sm'}>{msg.text}</p>}
               <label className="text-xs font-bold text-muted">Current password
                 <input type="password" required autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} className={input} />
               </label>
@@ -83,7 +83,7 @@ export default function AccountPage() {
               </label>
               <button className="bg-accent hover:bg-accent-strong py-3 rounded-md font-bold text-white">Save</button>
             </form>
-            <button onClick={logout} className="mt-6 text-red-700 hover:text-red-700 text-sm">Log out</button>
+            <button onClick={logout} className="mt-6 text-red-700 dark:text-red-400 hover:text-red-700 dark:hover:text-red-400 text-sm">Log out</button>
           </>
         )}
       </div>

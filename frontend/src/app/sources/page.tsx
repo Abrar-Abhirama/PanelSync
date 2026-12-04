@@ -7,8 +7,8 @@ import { api, timeAgo } from '../lib/api';
 type Source = { key: string; name: string; health: string; lastOkAt: string | null; comics: number };
 const HEALTH: Record<string, [string, string]> = {
   OK: ['text-accent', 'Working'],
-  BLOCKED: ['text-amber-700', 'Temporarily blocked'],
-  BROKEN: ['text-red-700', 'Having problems'],
+  BLOCKED: ['text-amber-700 dark:text-amber-400', 'Temporarily blocked'],
+  BROKEN: ['text-red-700 dark:text-red-400', 'Having problems'],
   UNKNOWN: ['text-muted', 'Not checked yet'],
 };
 

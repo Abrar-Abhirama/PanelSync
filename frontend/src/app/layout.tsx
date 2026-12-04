@@ -32,7 +32,13 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${instrument.variable} h-full antialiased`}
+      data-theme="light"
+      suppressHydrationWarning
     >
+      <head>
+        {/* Saved choice, else the OS setting; runs before first paint so there is no light flash. */}
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t)}catch(e){}})()` }} />
+      </head>
       <body className="min-h-full flex flex-col font-sans">
         <AuthProvider>
           <Suspense fallback={<div className="h-14 border-b border-line" />}>

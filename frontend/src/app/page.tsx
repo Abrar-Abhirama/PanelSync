@@ -159,7 +159,7 @@ function Library() {
       </div>
 
       {error && !loading ? (
-        <p className="text-center py-20 text-red-700">{error}</p>
+        <p className="text-center py-20 text-red-700 dark:text-red-400">{error}</p>
       ) : loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-5">
           {Array.from({ length: 12 }).map((_, i) => <div key={i} className="aspect-[2/3] rounded-md bg-surface animate-pulse" />)}

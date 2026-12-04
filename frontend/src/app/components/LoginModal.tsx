@@ -43,7 +43,7 @@ export default function LoginModal({ isOpen, onClose }: { isOpen: boolean; onClo
         </h2>
         <p className="text-muted text-sm text-center mb-6">Sync bookmarks and reading progress across devices.</p>
 
-        {error && <div className="bg-red-500/10 border border-red-500/50 text-red-700 p-3 rounded-lg text-sm mb-4" role="alert">{error}</div>}
+        {error && <div className="bg-red-500/10 border border-red-500/50 text-red-700 dark:text-red-400 p-3 rounded-lg text-sm mb-4" role="alert">{error}</div>}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <label className="text-xs font-bold text-muted">

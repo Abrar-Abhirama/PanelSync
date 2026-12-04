@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 /* Paper, ink and one non-photo-blue accent: the covers are the colour, the UI stays quiet. */
 @theme {
   --color-paper: #eef0f3;
@@ -11,6 +13,19 @@
   --color-accent-strong: #1f46a0;
   --color-accent-soft: #dfe8fa;
   --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Dark: same roles, ink on paper flipped; the accent is lifted so it reads on dark and still carries white text. */
+[data-theme=dark] {
+  --color-paper: #16181d;
+  --color-surface: #1f2228;
+  --color-ink: #e6e8ec;
+  --color-muted: #9aa1ad;
+  --color-line: #30343d;
+  --color-accent: #4a7adf;
+  --color-accent-strong: #3d68c6;
+  --color-accent-soft: #233150;
+  color-scheme: dark;
 }
 
 body {

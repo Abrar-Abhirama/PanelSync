@@ -45,7 +45,7 @@ export default function HistoryPage() {
             {!user && <p className="text-muted text-sm mt-1">Saved in this browser. Log in to keep it on every device.</p>}
           </div>
           {rows && rows.length > 0 && (
-            <button onClick={clear} className="text-sm text-red-700 hover:text-red-700 border border-red-500/30 px-4 py-2 rounded-lg">Clear history</button>
+            <button onClick={clear} className="text-sm text-red-700 dark:text-red-400 hover:text-red-700 dark:hover:text-red-400 border border-red-500/30 px-4 py-2 rounded-lg">Clear history</button>
           )}
         </div>
 
