@@ -3,6 +3,7 @@ import pg from 'pg';
 import prisma from '../prismaClient.js';
 import { crawl, syncPending, isBlocked } from './sync.js';
 import { adapters } from './registry.js';
+import { notify } from './notify.js';
 
 const MIN = 60 * 1000;
 const INCREMENTAL_EVERY = 30 * MIN; // first pages of "latest updates"
@@ -65,6 +66,19 @@ async function loop(name, fn, pause) {
 // Run history is for the admin page and debugging; a month is plenty.
 const prune = async () => { await prisma.scrapeRun.deleteMany({ where: { startedAt: { lt: new Date(Date.now() - KEEP_RUNS) } } }); };
 
+// Network errors and dead domains do not change a source's health, so also alert on long silence. Once per outage.
+const SILENT_AFTER = 6 * 60 * MIN;
+const silent = new Set();
+async function checkSilent() {
+    const sources = await prisma.source.findMany({ where: { enabled: true }, select: { key: true, name: true, lastOkAt: true, lastError: true } });
+    for (const s of sources) {
+        const quiet = !s.lastOkAt || s.lastOkAt < new Date(Date.now() - SILENT_AFTER);
+        if (quiet && !silent.has(s.key)) await notify(`${s.name} has not answered for 6+ hours. Last error: ${s.lastError || 'none'}`);
+        if (quiet) silent.add(s.key); else silent.delete(s.key);
+    }
+}
+const hourly = async () => { await prune(); await checkSilent(); };
+
 async function main() {
     // One worker at a time, enforced by Postgres (a dedicated connection holds the lock).
     const lock = new pg.Client({ connectionString: process.env.DATABASE_URL });
@@ -79,7 +93,7 @@ async function main() {
     // so this is as polite per site as running them one after another, just not waiting on each other.
     await Promise.all([
         ...Object.keys(adapters).map(key => loop(key, () => work(key), TICK)),
-        loop('prune', prune, 60 * MIN),
+        loop('hourly', hourly, 60 * MIN),
     ]);
     await prisma.$disconnect();
     await lock.end();

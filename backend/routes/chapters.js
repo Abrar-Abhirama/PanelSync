@@ -5,8 +5,10 @@ import { optionalAuth } from '../lib/auth.js';
 import { getChapterPages } from '../scraper/sync.js';
 
 const router = express.Router();
+const refreshLimit = rateLimit({ windowMs: 60_000, max: 10 });
 
-router.get('/:id', async (req, res) => {
+// ?refresh=1 re-scrapes the page list, so it is rate limited; plain reads are not.
+router.get('/:id', (req, res, next) => (req.query.refresh === '1' ? refreshLimit(req, res, next) : next()), async (req, res) => {
     const id = intParam(req.params.id);
     const ch = await prisma.chapter.findUnique({
         where: { id },
@@ -33,7 +35,7 @@ router.get('/:id', async (req, res) => {
     let pages = [], pageError = null;
     if (req.query.pages === '0') return res.json({ id: ch.id, number: ch.number, title: ch.title, comic: sc.comic }); // metadata only, no scraping
     try {
-        pages = (await getChapterPages(id)) || [];
+        pages = (await getChapterPages(id, { refresh: req.query.refresh === '1' })) || [];
     } catch (e) {
         pageError = { type: e.type || 'ERROR', message: e.type === 'BLOCKED' ? `${sc.source.name} is temporarily blocking us` : 'Could not load pages from the source' };
         console.warn(`[chapter ${id}] ${e.type || ''} ${e.message}`);

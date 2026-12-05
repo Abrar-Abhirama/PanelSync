@@ -20,8 +20,9 @@ type Chapter = {
 type Mode = 'long_strip' | 'single_page';
 const WIDTHS: [string, string][] = [['max-w-[500px]', 'Narrow'], ['max-w-[720px]', 'Medium'], ['w-full', 'Full']];
 
-/** A page image that can be retried when the source CDN hiccups. */
-function PageImage({ src, n, eager }: { src: string; n: number; eager: boolean }) {
+/** A page image that can be retried when the source CDN hiccups. `onFail` lets the reader re-fetch the page list
+ *  (stored image URLs go stale when a source moves its CDN); new URLs remount this component with fresh state. */
+function PageImage({ src, n, eager, onFail }: { src: string; n: number; eager: boolean; onFail: () => void }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   return (
@@ -37,7 +38,7 @@ function PageImage({ src, n, eager }: { src: string; n: number; eager: boolean }
           src={img(src) + (attempt ? `&r=${attempt}` : '')}
           alt={`Page ${n}`}
           loading={eager ? 'eager' : 'lazy'}
-          onError={() => setFailed(true)}
+          onError={() => { setFailed(true); onFail(); }}
           className="w-full h-auto"
         />
       )}
@@ -70,6 +71,16 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
   const [page, setPage] = useState(0); // 0-based index of the page in view
   const [reported, setReported] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshed = useRef(false);
+
+  // First broken image: ask the API for a fresh page list once. New URLs remount the images (they are keyed by src).
+  const refreshPages = useCallback(() => {
+    if (refreshed.current) return;
+    refreshed.current = true;
+    api<Chapter>(`/chapters/${chapterId}?refresh=1`)
+      .then(ch => { if (ch.pages.length) setChapter(c => (c ? { ...c, pages: ch.pages } : c)); })
+      .catch(() => {});
+  }, [chapterId]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -186,9 +197,9 @@ function Reader({ comicId, chapterId }: { comicId: number; chapterId: number }) 
       <div className={`pt-20 pb-28 flex flex-col items-center mx-auto bg-black min-h-screen ${width}`}>
         {total ? (
           mode === 'single_page' ? (
-            <PageImage key={page} src={chapter.pages[page]} n={page + 1} eager />
+            <PageImage key={chapter.pages[page]} src={chapter.pages[page]} n={page + 1} eager onFail={refreshPages} />
           ) : (
-            chapter.pages.map((src, i) => <PageImage key={src} src={src} n={i + 1} eager={i < 3} />)
+            chapter.pages.map((src, i) => <PageImage key={src} src={src} n={i + 1} eager={i < 3} onFail={refreshPages} />)
           )
         ) : (
           <div className="relative z-40 mt-24 text-center p-6 bg-[#0a0a0c] border border-white/10 rounded-lg max-w-md">

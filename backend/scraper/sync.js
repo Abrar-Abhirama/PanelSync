@@ -4,6 +4,7 @@ import { adapterFor } from './registry.js';
 import { ScrapeError } from './http.js';
 import { validateListing, validateComic, validatePages } from './validate.js';
 import { matchKeys, mergeGenres } from './match.js';
+import { notify } from './notify.js';
 
 const BLOCK_COOLDOWN_MS = 30 * 60 * 1000;
 export const STALE_MS = 30 * 60 * 1000;
@@ -16,6 +17,7 @@ export async function noteSourceOk(source) {
         where: { id: source.id },
         data: { health: 'OK', lastOkAt: new Date(), lastCheckAt: new Date(), blockedUntil: null },
     });
+    if (source.health === 'BROKEN' || source.health === 'BLOCKED') await notify(`${source.name} works again (was ${source.health}).`);
 }
 
 export async function noteSourceError(source, err) {
@@ -23,6 +25,8 @@ export async function noteSourceError(source, err) {
     if (err.type === 'BLOCKED') Object.assign(data, { health: 'BLOCKED', blockedUntil: new Date(Date.now() + BLOCK_COOLDOWN_MS) });
     if (err.type === 'PARSE') data.health = 'BROKEN';
     await prisma.source.update({ where: { id: source.id }, data });
+    // Only on the change, not on every failed request; the worker reads the source fresh each round.
+    if (data.health && data.health !== source.health) await notify(`${source.name} is ${data.health}: ${data.lastError}`);
 }
 
 function assertUsable(source) {
@@ -214,7 +218,8 @@ const expiringPages = new Map();
 const inflightPages = new Map();
 
 /** Image URLs of a chapter; scraped on first request and stored. */
-export function getChapterPages(chapterId) {
+/** `refresh`: ignore stored/cached URLs and scrape again (the reader asks for this when images stop loading). */
+export function getChapterPages(chapterId, { refresh = false } = {}) {
     if (inflightPages.has(chapterId)) return inflightPages.get(chapterId);
     const run = (async () => {
         const ch = await prisma.chapter.findUnique({
@@ -224,10 +229,10 @@ export function getChapterPages(chapterId) {
         if (!ch) return null;
         const { source } = ch.sourceComic;
         const adapter = adapterFor(source.key);
-        if (!adapter.pagesExpire && ch.pages.length) return ch.pages.map(p => p.imageUrl);
+        if (!refresh && !adapter.pagesExpire && ch.pages.length) return ch.pages.map(p => p.imageUrl);
 
         const cached = expiringPages.get(chapterId);
-        if (cached && cached.until > Date.now()) return cached.urls;
+        if (!refresh && cached && cached.until > Date.now()) return cached.urls;
 
         assertUsable(source);
         let urls;
@@ -246,10 +251,10 @@ export function getChapterPages(chapterId) {
         if (adapter.pagesExpire) {
             expiringPages.set(chapterId, { urls, until: Date.now() + 10 * 60 * 1000 });
         } else {
-            await prisma.page.createMany({
-                data: urls.map((imageUrl, i) => ({ chapterId, pageNumber: i + 1, imageUrl })),
-                skipDuplicates: true,
-            });
+            await prisma.$transaction([
+                prisma.page.deleteMany({ where: { chapterId } }),
+                prisma.page.createMany({ data: urls.map((imageUrl, i) => ({ chapterId, pageNumber: i + 1, imageUrl })) }),
+            ]);
             await prisma.chapter.update({ where: { id: chapterId }, data: { pagesFetchedAt: new Date() } });
         }
         return urls;

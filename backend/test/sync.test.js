@@ -102,6 +102,21 @@ test('parallel readers of a fresh chapter scrape it once and store pages once', 
     }
 });
 
+test('refresh replaces stored page URLs that went stale', { skip }, async () => {
+    const original = adapters.vortex.getPages;
+    adapters.vortex.getPages = async () => ['https://storage.vortexscans.org/new-1.webp'];
+    try {
+        const ch = await prisma.chapter.findFirst({ where: { number: 1, sourceComic: { source: { key: 'vortex' } } } });
+        await prisma.page.deleteMany({ where: { chapterId: ch.id } });
+        await prisma.page.create({ data: { chapterId: ch.id, pageNumber: 1, imageUrl: 'https://storage.vortexscans.org/old.webp' } });
+        assert.deepEqual(await sync.getChapterPages(ch.id), ['https://storage.vortexscans.org/old.webp']); // stored pages win without refresh
+        assert.deepEqual(await sync.getChapterPages(ch.id, { refresh: true }), ['https://storage.vortexscans.org/new-1.webp']);
+        assert.deepEqual((await prisma.page.findMany({ where: { chapterId: ch.id } })).map(p => p.imageUrl), ['https://storage.vortexscans.org/new-1.webp']);
+    } finally {
+        adapters.vortex.getPages = original;
+    }
+});
+
 test('a block puts the source on cooldown and stops further fetches', { skip }, async () => {
     const original = adapters.vortex.getComic;
     let calls = 0;

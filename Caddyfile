@@ -1,0 +1,5 @@
+# DOMAIN=comicly.example.com gets a free Let's Encrypt certificate automatically; DOMAIN=:80 serves plain HTTP on the IP.
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:3000
+}

@@ -43,11 +43,49 @@ TEST_DATABASE_URL=postgresql://postgres:<pw>@localhost:5433/comic_test npm test 
 npm run check:sources                      # live: 1 listing, 1 comic, 1 chapter per source
 ```
 
-## Deploy (VPS)
+## Deploy (VPS, Docker)
 
-1. `cd backend && npm ci && npm run migrate` (migrations are safe on the old database: they move data, not drop it).
-2. Run three processes with PM2/systemd: `npm start` (API), `npm run worker` (exactly one), and the frontend (`npm run build && npm start` with `API_URL=http://127.0.0.1:5000` and `SITE_URL=https://your-domain`).
-3. Env: `DATABASE_URL`, `JWT_SECRET` (the API refuses to start without it), `PORT`.
+Everything (Postgres, API, worker, frontend, Caddy for HTTPS) runs from `docker-compose.prod.yml`. Tested on 2 GB RAM;
+add 2 GB swap first, because `next build` needs memory: `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile`
+(and add `/swapfile none swap sw 0 0` to `/etc/fstab`).
+
+```bash
+# once: install Docker (curl -fsSL https://get.docker.com | sh), then
+git clone <repo> comicly && cd comicly && git checkout multi-source-redesign
+cp .env.prod.example .env && nano .env          # passwords, DOMAIN, SITE_URL, Telegram
+docker compose -f docker-compose.prod.yml up -d --build      # migrations run when the api starts
+docker compose -f docker-compose.prod.yml exec api node createAdmin.js <username> <password>
+
+# update to a new version
+git pull && docker compose -f docker-compose.prod.yml up -d --build
+
+# logs
+docker compose -f docker-compose.prod.yml logs -f worker
+```
+
+- Domain: point its DNS A record at the VPS, set `DOMAIN=comicly.example.com` and `SITE_URL=https://comicly.example.com`; Caddy gets the certificate itself. Only ports 80/443 are open; the database is not reachable from outside.
+- Moving data from another server or from your laptop: make a backup there (below), copy the `.sql.gz` over, start only the database (`docker compose -f docker-compose.prod.yml up -d db`), restore it, then start the rest.
+- Disable sources you do not want (Asura is blocked by Cloudflare) on the Admin page.
+
+## Backups
+
+`scripts/backup.sh` writes a gzip dump to `backups/` and keeps 7 days (`KEEP_DAYS`). On the VPS, run it daily from cron:
+
+```
+0 3 * * * COMPOSE_FILE=docker-compose.prod.yml /root/comicly/scripts/backup.sh >> /var/log/comicly-backup.log 2>&1
+```
+
+Restore into an empty database: `gunzip -c backups/<file>.sql.gz | docker compose -f docker-compose.prod.yml exec -T db psql -U postgres comic_platform`.
+Backups on the same disk do not survive losing the VPS; now and then copy one off it (`scp root@vps:comicly/backups/<file> .`).
+
+## Alerts
+
+The worker and API send a Telegram message when a source turns BROKEN (layout changed) or BLOCKED, when it works again,
+and when a source has not answered for 6 hours (site down, domain moved). Setup: talk to @BotFather, `/newbot`, copy the
+token into `TELEGRAM_BOT_TOKEN`; send your bot any message, open `https://api.telegram.org/bot<token>/getUpdates` and copy
+`chat.id` into `TELEGRAM_CHAT_ID`. Without them, alerts only go to the log.
+
+If KomikIndo moves to a new domain without redirecting, set `KOMIKINDO_URL=https://komikindo.<new>` and restart.
 
 ## Add a source
 

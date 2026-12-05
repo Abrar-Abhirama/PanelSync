@@ -3,7 +3,9 @@
 import * as cheerio from 'cheerio';
 import { get, getJson } from '../http.js';
 
-const SITE = 'https://komikindo.ch';
+// The site changes domain now and then (.id, .co, .ch...). curl follows the old domain's redirect; if the old
+// domain dies without one, the worker alerts after 6 h of silence and KOMIKINDO_URL points it at the new one.
+const SITE = (process.env.KOMIKINDO_URL || 'https://komikindo.ch').replace(/\/$/, '');
 const API = `${SITE}/wp-json/wp/v2`;
 const MIN_DELAY = 1500;
 const PER_PAGE = 50;
@@ -50,8 +52,9 @@ export default {
     name: 'KomikIndo',
     language: 'id',
     baseUrl: SITE,
-    imageHosts: ['komikindo.ch'],
-    allowsImageHost: host => mirrorHosts.has(host),
+    imageHosts: [new URL(SITE).hostname],
+    // Covers stored under an earlier domain, plus the rotating chapter mirrors.
+    allowsImageHost: host => /^(www\.)?komikindo\.[a-z]{2,6}$/.test(host) || mirrorHosts.has(host),
     referer: `${SITE}/`,
     pagesExpire: true, // mirror domains rotate, so stored URLs would go stale
 
