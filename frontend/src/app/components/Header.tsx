@@ -26,6 +26,22 @@ function ThemeToggle() {
   );
 }
 
+function toggleNsfw() {
+  const show = document.documentElement.dataset.nsfw !== 'show';
+  if (show) document.documentElement.dataset.nsfw = 'show'; else delete document.documentElement.dataset.nsfw;
+  try { localStorage.setItem('nsfw', show ? 'show' : 'hide'); } catch {}
+}
+
+/** "18+" switch for blurred covers. State lives on <html>, like the theme, so markup is the same on server and client. */
+function NsfwToggle() {
+  return (
+    <button onClick={toggleNsfw} aria-label="Show or blur 18+ covers" title="Show or blur 18+ covers"
+      className="shrink-0 h-9 px-2 rounded-md text-xs font-bold text-muted hover:text-ink hover:bg-line/60 [[data-nsfw=show]_&]:bg-accent-soft [[data-nsfw=show]_&]:text-accent">
+      18+
+    </button>
+  );
+}
+
 export default function Header() {
   const { user, token, logout, openLoginModal } = useAuth();
   const router = useRouter();
@@ -79,6 +95,7 @@ export default function Header() {
           {links.map(([href, label]) => (
             <Link key={href} href={href} className={`${navLink(pathname === href)} ${href === '/history' ? 'hidden sm:inline' : ''}`}>{label}</Link>
           ))}
+          <NsfwToggle />
           <ThemeToggle />
           {user ? (
             <>

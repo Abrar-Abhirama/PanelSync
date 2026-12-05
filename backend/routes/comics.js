@@ -17,10 +17,13 @@ const list = v => (typeof v === 'string' ? v.split(',').map(s => s.trim()).filte
 
 export const comicCard = {
     id: true, title: true, coverUrl: true, rating: true, status: true, type: true,
-    latestChapter: true, lastChapterAt: true,
+    latestChapter: true, lastChapterAt: true, genres: true,
     sources: { select: { source: { select: { key: true, name: true, language: true } } } },
 };
-export const flattenSources = c => ({ ...c, sources: c.sources.map(s => s.source) });
+// Genres (after normalizeGenre) that mark a comic 18+; the frontend blurs its cover unless the reader opts in.
+const ADULT = new Set(['Adult', 'Mature', 'Smut', 'Ecchi', 'Ecchi Comedy', 'Hentai', 'Pornographic', 'Sexual Violence']);
+export const isAdult = genres => genres.some(g => ADULT.has(g));
+export const flattenSources = ({ genres, ...c }) => ({ ...c, adult: isAdult(genres), sources: c.sources.map(s => s.source) });
 
 // Library: filter + sort across all sources.
 router.get('/', async (req, res) => {
@@ -117,6 +120,7 @@ router.get('/:id', async (req, res) => {
     const { matchKeys, sources, ...rest } = comic;
     res.json({
         ...rest,
+        adult: isAdult(rest.genres),
         sources: sources
             .sort((a, b) => b.source.priority - a.source.priority || (b.latestChapter ?? 0) - (a.latestChapter ?? 0))
             .map(sc => ({

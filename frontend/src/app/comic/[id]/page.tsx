@@ -14,7 +14,7 @@ type Chapter = { id: number; number: number; title: string | null; releasedAt: s
 type Progress = { chapterId: number; chapterNumber: number } | null;
 type Comic = {
   id: number; title: string; description: string | null; coverUrl: string | null; author: string | null; artist: string | null;
-  rating: number | null; status: string | null; type: string | null; altTitles: string[]; genres: string[];
+  rating: number | null; status: string | null; type: string | null; altTitles: string[]; genres: string[]; adult: boolean;
   latestChapter: number | null; lastChapterAt: string | null; sources: Source[];
 };
 
@@ -129,7 +129,10 @@ function ComicDetail({ comicId }: { comicId: number }) {
     <main className="min-h-screen">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-24">
         <div className="flex flex-col md:flex-row gap-8 mb-10">
-          <img src={img(comic.coverUrl)} alt="" className="w-48 md:w-60 aspect-[2/3] object-cover rounded-md ring-1 ring-line self-center md:self-start bg-surface" />
+          <div className="relative w-48 md:w-60 aspect-[2/3] self-center md:self-start overflow-hidden rounded-md ring-1 ring-line bg-surface">
+            <img src={img(comic.coverUrl)} alt="" className={`w-full h-full object-cover ${comic.adult ? 'nsfw' : ''}`} />
+            {comic.adult && <span className="nsfw-label absolute inset-0 grid place-items-center text-white font-bold drop-shadow">18+</span>}
+          </div>
 
           <div className="flex flex-col flex-1 min-w-0">
             <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-2 leading-tight">{comic.title}</h1>

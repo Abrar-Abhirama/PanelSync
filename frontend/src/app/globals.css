@@ -40,3 +40,8 @@ body {
 
 .custom-scrollbar-x { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
 .custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--color-line) transparent; }
+
+/* 18+ covers stay blurred until the reader turns on "Show 18+" (html[data-nsfw=show], set by the Header toggle). */
+.nsfw { filter: blur(14px); transform: scale(1.1); }
+[data-nsfw=show] .nsfw { filter: none; transform: none; }
+[data-nsfw=show] .nsfw-label { display: none; }

@@ -39,7 +39,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans">
         {/* Saved choice, else the OS setting; runs before hydration so there is no light flash. */}
         <Script id="theme" strategy="beforeInteractive">
-          {`try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t)}catch(e){}`}
+          {`try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t);if(localStorage.getItem("nsfw")==="show")document.documentElement.setAttribute("data-nsfw","show")}catch(e){}`}
         </Script>
         <AuthProvider>
           <Suspense fallback={<div className="h-14 border-b border-line" />}>

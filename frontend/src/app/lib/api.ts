@@ -54,5 +54,6 @@ export type ComicCard = {
   type: string | null;
   latestChapter: number | null;
   lastChapterAt: string | null;
+  adult: boolean;
   sources: SourceRef[];
 };
